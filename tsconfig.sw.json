@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "WebWorker"],
+    "types": [],
+    "allowJs": true,
+    "checkJs": true,
+    "tsBuildInfoFile": "node_modules/.cache/tsc/sw.tsbuildinfo"
+  },
+  "include": ["src/sw"]
+}

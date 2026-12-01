@@ -1,0 +1,173 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { deviceFlag, isIOS, isStandalone } from '../platform/env';
+import type { Store } from '../state/store';
+import { DialogHost } from '../ui/components/Dialog';
+import { Icon, type IconName } from '../ui/components/Icon';
+import { BackButton, Banner, BannerButton } from '../ui/components/layout';
+import { useRestAlerts } from '../ui/hooks/useRestAlerts';
+import { useTicker } from '../ui/hooks/useTicker';
+import { HistoryScreen } from '../ui/screens/history/HistoryScreen';
+import { SessionScreen } from '../ui/screens/history/SessionScreen';
+import { InstallGuide } from '../ui/screens/install/InstallGuide';
+import { LiftDetailScreen } from '../ui/screens/lift/LiftDetailScreen';
+import { AddLiftScreen } from '../ui/screens/program/AddLiftScreen';
+import { ProgramScreen } from '../ui/screens/program/ProgramScreen';
+import { BodyWeightsScreen } from '../ui/screens/progress/BodyWeightsScreen';
+import { ProgressScreen } from '../ui/screens/progress/ProgressScreen';
+import { AboutScreen } from '../ui/screens/settings/AboutScreen';
+import { BackupsScreen } from '../ui/screens/settings/BackupsScreen';
+import { PlatesScreen } from '../ui/screens/settings/PlatesScreen';
+import { SettingsScreen } from '../ui/screens/settings/SettingsScreen';
+import { TodayScreen } from '../ui/screens/today/TodayScreen';
+import { RestPill } from '../ui/screens/workout/RestBar';
+import { WorkoutScreen } from '../ui/screens/workout/WorkoutScreen';
+import { type Nav, NavContext, type Route, StoreContext, type Tab, useStore } from './context';
+import type { UpdateSignal } from './serviceWorker';
+
+const TABS: readonly { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'today', label: 'Today', icon: 'home' },
+  { id: 'program', label: 'Program', icon: 'program' },
+  { id: 'history', label: 'History', icon: 'calendar' },
+  { id: 'progress', label: 'Progress', icon: 'chart' },
+  { id: 'settings', label: 'Settings', icon: 'gear' },
+];
+
+const installGuideSeen = deviceFlag('fivefold-install-guide-seen');
+
+/** Re-renders whenever the store changes, and when the app comes back to the front (so dates and timers are fresh). */
+function useStoreUpdates(store: Store): void {
+  const [, setVersion] = useState(0);
+  useEffect(() => store.subscribe(() => setVersion((v) => v + 1)), [store]);
+  useEffect(() => {
+    const save = () => void store.flush();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') save();
+      else setVersion((v) => v + 1);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [store]);
+}
+
+export function App({ store, updates }: { store: Store; updates: UpdateSignal }) {
+  useStoreUpdates(store);
+  const [tab, setTab] = useState<Tab>('today');
+  const [stack, setStack] = useState<Route[]>([]);
+  const [showInstall, setShowInstall] = useState(() => !isStandalone() && !installGuideSeen.get());
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => updates.listen(() => setUpdateReady(true)), [updates]);
+
+  const nav = useMemo<Nav>(
+    () => ({
+      push: (r) => setStack((s) => [...s, r]),
+      pop: () => setStack((s) => s.slice(0, -1)),
+      goTo: (t) => {
+        setStack([]);
+        setTab(t);
+      },
+    }),
+    [],
+  );
+
+  const closeInstall = () => {
+    installGuideSeen.set();
+    setShowInstall(false);
+  };
+  const applyUpdate = async () => {
+    await store.flush();
+    updates.apply();
+  };
+
+  const top = stack.at(-1);
+  const { active } = store.data;
+  const workoutShowing = store.workoutOpen && (active !== null || store.summary !== null);
+  const restPill = active?.rest && !workoutShowing && !showInstall ? active.rest : null;
+
+  return (
+    <StoreContext.Provider value={store}>
+      <NavContext.Provider value={nav}>
+        <DialogHost>
+          <div class="screen" inert={top !== undefined || workoutShowing || showInstall}>
+            <main class={restPill ? 'screen-body tab-body with-rest-pill' : 'screen-body tab-body'}>
+              {store.notice && (
+                <Banner tone="warn" onDismiss={() => store.dismissNotice()}>
+                  {store.notice.text}
+                </Banner>
+              )}
+              {updateReady && !active && (
+                <BannerButton onClick={applyUpdate}>
+                  <strong>Update ready.</strong> Tap to restart Fivefold with the new version.
+                </BannerButton>
+              )}
+              {tab === 'today' && <TodayScreen />}
+              {tab === 'program' && <ProgramScreen />}
+              {tab === 'history' && <HistoryScreen />}
+              {tab === 'progress' && <ProgressScreen />}
+              {tab === 'settings' && <SettingsScreen onShowInstall={() => setShowInstall(true)} />}
+            </main>
+            <nav class="tabbar" aria-label="Sections">
+              {TABS.map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  aria-current={tab === t.id && !top ? 'page' : undefined}
+                  onClick={() => nav.goTo(t.id)}
+                >
+                  <Icon name={t.icon} />
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {top && (
+            <div
+              class={restPill ? 'screen modal layer-route with-rest-pill' : 'screen modal layer-route'}
+              key={stack.length}
+              inert={workoutShowing || showInstall}
+            >
+              <RouteView route={top} />
+            </div>
+          )}
+
+          {restPill && <RestPill rest={restPill} onOpen={() => store.startWorkout()} />}
+          {workoutShowing && <WorkoutScreen />}
+          {showInstall && <InstallGuide onClose={closeInstall} ios={isIOS()} />}
+          <RestAlerts />
+        </DialogHost>
+      </NavContext.Provider>
+    </StoreContext.Provider>
+  );
+}
+
+/** Rest timer beeps, wherever you are in the app. Renders nothing. */
+function RestAlerts() {
+  const store = useStore();
+  const rest = store.data.active?.rest ?? null;
+  useTicker(rest ? 250 : null);
+  useRestAlerts(rest, store.settings.sounds, store.now());
+  return null;
+}
+
+function RouteView({ route }: { route: Route }) {
+  switch (route.kind) {
+    case 'lift':
+      return <LiftDetailScreen liftId={route.id} left={<BackButton />} />;
+    case 'session':
+      return <SessionScreen id={route.id} />;
+    case 'addLift':
+      return <AddLiftScreen workoutIndex={route.workoutIndex} />;
+    case 'bodyWeights':
+      return <BodyWeightsScreen />;
+    case 'plates':
+      return <PlatesScreen />;
+    case 'backups':
+      return <BackupsScreen />;
+    case 'about':
+      return <AboutScreen />;
+  }
+}

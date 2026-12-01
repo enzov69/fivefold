@@ -1,0 +1,44 @@
+/* Design tokens: colours, sizes and stacking order. Dark only, like the gym. */
+:root {
+  --bg: #000;
+  --card: #1c1c1e;
+  --raised: #2c2c2e;
+  --raised-strong: #48484a;
+  --dialog: #242426;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --text: #f5f5f7;
+  --text-soft: #c7c7cc;
+  --text-dim: #aeaeb2;
+  --muted: #8e8e93;
+  --accent: #3ddc9e;
+  --accent-ink: #00170d;
+  --accent-wash: rgba(61, 220, 158, 0.12);
+  --miss: #ffa940;
+  --miss-ink: #2a1600;
+  --miss-wash: rgba(255, 169, 64, 0.14);
+  --danger: #ff6961;
+  --danger-wash: rgba(255, 105, 97, 0.16);
+  --bar-metal: #74747a;
+  --collar-metal: #9a9aa0;
+
+  --radius: 16px;
+  --radius-small: 12px;
+  --tabbar: 64px;
+  --tap: 44px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Stacking order, lowest first. */
+  --z-tabbar: 10;
+  --z-route: 15;
+  --z-rest-pill: 16;
+  --z-workout: 20;
+  --z-workout-detail: 30;
+  --z-install: 40;
+  --z-dialog: 50;
+
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
