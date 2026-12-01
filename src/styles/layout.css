@@ -1,0 +1,165 @@
+/* Screens, layers, bars and page structure. */
+
+/* A wrapper that takes no space; used to make whole layers inert. */
+.layer {
+  display: contents;
+}
+
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.layer-route {
+  z-index: var(--z-route);
+}
+.layer-workout {
+  z-index: var(--z-workout);
+}
+.layer-workout-detail {
+  z-index: var(--z-workout-detail);
+}
+.layer-install {
+  z-index: var(--z-install);
+}
+
+.screen-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 16px calc(var(--tabbar) + var(--safe-bottom) + 24px);
+}
+.tab-body {
+  padding-top: calc(var(--safe-top) + 12px);
+}
+.screen.modal .screen-body {
+  padding-bottom: calc(var(--safe-bottom) + 24px);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: calc(var(--safe-top) + 4px) 12px 4px;
+  background: rgba(0, 0, 0, 0.85);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-side {
+  min-width: 72px;
+  display: flex;
+}
+.topbar-side.end {
+  justify-content: flex-end;
+}
+
+.large-title {
+  margin: 4px 0 12px;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-tabbar);
+  display: flex;
+  height: calc(var(--tabbar) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  background: rgba(18, 18, 20, 0.92);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border-top: 1px solid var(--line);
+}
+.tabbar button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tabbar button[aria-current="page"] {
+  color: var(--accent);
+}
+.tabbar svg {
+  width: 24px;
+  height: 24px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  margin: 22px 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+}
+.section-heading {
+  margin: 0;
+  font: inherit;
+}
+.section-action {
+  min-height: var(--tap);
+  margin: -12px 0;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--accent);
+}
+.section-action.danger {
+  color: var(--danger);
+}
+.section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--tap);
+  margin: -12px 0;
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--accent);
+}
+
+.footnote {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 4px 0;
+}
+
+.empty {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.empty svg {
+  margin-bottom: 8px;
+}

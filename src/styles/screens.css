@@ -1,0 +1,254 @@
+/* Styles used by a single screen. */
+
+/* ---------- Today ---------- */
+.estimate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 12px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* ---------- workout ---------- */
+.exercise {
+  margin-bottom: 22px;
+}
+.exercise-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 4px 0 2px;
+  text-align: left;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.exercise-head .name {
+  flex: 1;
+  font-size: 19px;
+  font-weight: 600;
+}
+.exercise-head .target {
+  font-variant-numeric: tabular-nums;
+}
+.exercise-head .target strong {
+  font-size: 24px;
+  font-weight: 700;
+}
+.exercise-head .chev {
+  color: var(--accent);
+  font-weight: 700;
+}
+.exercise-plates {
+  margin: 0 0 2px;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.last-time {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+.check {
+  display: inline-flex;
+  color: var(--muted);
+}
+.check.done {
+  color: var(--accent);
+}
+
+.workout-footer {
+  padding: 8px 16px calc(var(--safe-bottom) + 8px);
+  background: rgba(18, 18, 20, 0.95);
+  border-top: 1px solid var(--line);
+}
+.workout-actions {
+  display: flex;
+  gap: 10px;
+}
+.workout-actions .btn.pill {
+  min-height: 52px;
+}
+.workout-actions .btn.block {
+  flex: 1;
+}
+
+/* Rest timer */
+.rest {
+  margin-bottom: 8px;
+  padding: 10px 14px 12px;
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.rest.flash,
+.rest-pill.flash {
+  animation: flash 0.9s ease-out 2;
+}
+@keyframes flash {
+  0% {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+}
+.rest-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rest-clock {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.rest .clock {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.rest.over .clock {
+  color: var(--accent);
+}
+.rest-caption {
+  font-size: 15px;
+  color: var(--text-soft);
+}
+.rest-meta {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.progress {
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 99px;
+  background: var(--raised);
+  overflow: hidden;
+}
+.progress > div {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 99px;
+  transition: width 0.25s linear;
+}
+
+.rest-pill {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--tabbar) + var(--safe-bottom) + 8px);
+  z-index: var(--z-rest-pill);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  font-weight: 600;
+}
+.layer-workout-detail .rest-pill {
+  bottom: calc(var(--safe-bottom) + 12px);
+}
+.rest-pill.over {
+  color: var(--accent);
+}
+.rest-pill .num {
+  flex: 1;
+  text-align: left;
+}
+.rest-pill-action {
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.summary-body {
+  padding-top: calc(var(--safe-top) + 40px);
+}
+.summary {
+  padding-left: 20px;
+}
+.summary li {
+  margin-bottom: 10px;
+}
+
+/* ---------- lift detail ---------- */
+.big-weight {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 6px 0 2px;
+}
+.field.big {
+  width: 130px;
+  text-align: center;
+  font-size: 40px;
+  font-weight: 700;
+  color: var(--text);
+}
+.round-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--accent);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+/* ---------- history ---------- */
+.session-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.session-lift {
+  display: block;
+  margin-top: 3px;
+}
+.session-lift .dot {
+  margin-right: 4px;
+}
+.session-note {
+  display: block;
+  margin-top: 4px;
+}
+.exercise-head.static {
+  cursor: default;
+}
+
+/* ---------- install guide ---------- */
+.install-body {
+  padding-top: calc(var(--safe-top) + 28px);
+}
+.app-icon {
+  border-radius: 16px;
+}
+.install-steps {
+  padding-left: 22px;
+  line-height: 1.5;
+}
+.install-steps li {
+  margin-bottom: 10px;
+}
+.inline-icon {
+  vertical-align: -3px;
+}
+.install-body .banner {
+  margin-top: 16px;
+}
+.install-body .btn.text {
+  margin-top: 4px;
+}
+
+/* Room for the floating rest timer so it never hides the end of a page. */
+.screen-body.with-rest-pill,
+.with-rest-pill .screen-body {
+  padding-bottom: calc(var(--tabbar) + var(--safe-bottom) + 88px);
+}
