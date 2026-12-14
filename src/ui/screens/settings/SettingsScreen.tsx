@@ -49,8 +49,10 @@ export function SettingsScreen({ onShowInstall }: { onShowInstall: () => void })
   const exportData = async () => {
     setBusy(true);
     try {
-      await store.flush();
+      // Open the share sheet before awaiting anything: iOS only allows it straight after the tap.
+      const saved = store.flush();
       const result = await shareFiles(makeExportFiles(store.data, store.now()), 'Fivefold backup');
+      await saved;
       if (result === 'cancelled') return;
       store.markExported();
       if (result === 'downloaded') {

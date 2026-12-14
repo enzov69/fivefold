@@ -122,3 +122,26 @@ test('changing a weight mid-workout says it applies today', async ({ app, page }
   await expect(page.getByText("Today's weight")).toBeVisible();
   await expect(page.getByText(/The 1 set you've logged will be saved at the new weight/)).toBeVisible();
 });
+
+test('a tap turns on rest timer sound (iOS only allows it from a completed tap)', async ({ app, page }) => {
+  // A stand-in for Web Audio that records which event each resume() came from. iOS ignores
+  // resume() when a touch starts (pointerdown); it has to come from the click that ends the tap.
+  await page.addInitScript(() => {
+    const events: string[] = [];
+    (window as unknown as { resumedOn: string[] }).resumedOn = events;
+    class FakeAudioContext {
+      state = 'suspended';
+      resume() {
+        events.push(window.event?.type ?? '');
+        return Promise.resolve();
+      }
+    }
+    Object.defineProperty(window, 'AudioContext', { value: FakeAudioContext });
+  });
+  await app.open();
+  await app.startWorkout();
+  await app.button('Squat set 1 of 5: not logged').tap();
+  await expect(app.button('Squat set 1 of 5: 5 of 5 reps')).toBeVisible();
+  const events = await page.evaluate(() => (window as unknown as { resumedOn: string[] }).resumedOn);
+  expect(events).toContain('click');
+});

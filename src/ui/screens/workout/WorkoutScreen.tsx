@@ -77,7 +77,8 @@ function ActiveWorkout({ session }: { session: Session }) {
 
   return (
     <>
-      <div class="screen modal layer-workout" inert={covered} onPointerDown={unlockAudio}>
+      {/* iOS only lets sound start from a completed tap (click), not a touch starting (pointerdown). */}
+      <div class="screen modal layer-workout" inert={covered} onPointerDown={unlockAudio} onClick={unlockAudio}>
         <TopBar
           title={session.workoutName}
           left={
