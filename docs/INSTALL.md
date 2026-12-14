@@ -10,8 +10,9 @@ like any other app, works with no signal, and keeps your log on the phone. No Ap
    - Create an empty repository on github.com named `fivefold` (public; GitHub Pages is free only for public repos on a free plan,
      and the code contains no personal data).
    - Push this folder to it (Claude can do this once you say so).
-   - In the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
-   - Open the **Actions** tab and wait for "Test and publish" to go green (2–3 minutes).
+   - Every push to `main` that passes the checks is copied to the `gh-pages` branch, which GitHub Pages serves.
+   - If the address shows a 404, open **Settings → Pages** and set **Source** to **Deploy from a branch**,
+     branch **gh-pages**, folder **/ (root)**.
 2. **Install it on the iPhone.**
    - Open the address in **Safari** (not Chrome or another browser).
    - Tap **Share** (the square with an arrow; on iOS 26 tap **⋯** first if you don't see it).

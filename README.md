@@ -46,5 +46,5 @@ Code is layered: each layer only imports from the layers above it in this table.
 
 ## Hosting
 
-`.github/workflows/deploy.yml` runs every check on each pull request. Pushes to `main` that pass are published to
-GitHub Pages.
+`.github/workflows/deploy.yml` runs every check on each pull request. Pushes to `main` that pass are copied to the
+`gh-pages` branch, which GitHub Pages serves at https://enzov69.github.io/fivefold/.
