@@ -27,10 +27,30 @@ export function HistoryScreen() {
   const sessions = [...store.data.history].reverse();
 
   if (sessions.length === 0) {
+    const next = store.upcoming(1)[0];
     return (
       <>
         <PageTitle>History</PageTitle>
-        <Empty icon="calendar">Finished workouts show up here.</Empty>
+        <Empty
+          icon="calendar"
+          title="No workouts yet"
+          action={
+            store.data.active ? (
+              <button type="button" class="btn primary" onClick={() => store.startWorkout()}>
+                Continue workout
+              </button>
+            ) : (
+              next &&
+              next.lifts.length > 0 && (
+                <button type="button" class="btn primary" onClick={() => store.startWorkout()}>
+                  Start workout {next.workout.name}
+                </button>
+              )
+            )
+          }
+        >
+          Every workout you finish is saved here, with its sets, weights and notes.
+        </Empty>
       </>
     );
   }

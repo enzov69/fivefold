@@ -49,7 +49,7 @@ export function PlateBar({
   );
   return (
     <figure class="plate-figure" aria-label={`${clean(total)} ${unit}: ${label}`}>
-      <div class="plate-bar" aria-hidden="true">
+      <div class={load.plates.length ? 'plate-bar' : 'plate-bar bare'} aria-hidden="true">
         <div class="sleeve" />
         {[...load.plates].reverse().map(plate)}
         <div class="collar" />
