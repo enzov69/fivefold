@@ -329,7 +329,11 @@ export class Store {
 
   extendRest(seconds = 30): void {
     this.mutateActive((session) => {
-      if (session.rest) session.rest.duration = Math.min(LIMITS.restSeconds.max, session.rest.duration + seconds);
+      const rest = session.rest;
+      if (!rest) return;
+      // Once the rest is over, +30 s means 30 s from now, not from when it ended.
+      const elapsed = Math.floor((this.now() - rest.startedAt) / 1000);
+      rest.duration = Math.min(LIMITS.restSeconds.max, Math.max(rest.duration, elapsed) + seconds);
     });
   }
 

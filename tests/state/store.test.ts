@@ -149,6 +149,15 @@ describe('workout flow', () => {
     expect(store.data.lifts.map((l) => l.weight)).toEqual(before);
   });
 
+  it('adds 30 s from now when the rest is already over', async () => {
+    const { store, env } = await openStore();
+    store.startWorkout();
+    store.tapSet(0, 0); // 3:00 rest
+    env.clock.now += 200_000; // 20 s past the end
+    store.extendRest();
+    expect(active(store).rest?.duration).toBe(230);
+  });
+
   it('ignores workout actions when no workout is open', async () => {
     const { store } = await openStore();
     const before = store.data;
