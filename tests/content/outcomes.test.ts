@@ -18,6 +18,12 @@ describe('describeOutcome', () => {
     expect(describeOutcome({ liftId: '', name: '', outcome: { kind: 'note', text: 'Old text' } }, 'kg')).toBe('Old text');
   });
 
+  it("doesn't count misses past the limit when the weight can't go lower", () => {
+    const stuck = squat({ kind: 'missed', weight: 20, streak: 3, limit: 3 });
+    expect(describeOutcome(stuck, 'kg')).toBe("Squat: 20 kg again next time (it can't go any lighter).");
+    expect(previewOutcome(stuck, 0, 'kg')).toBe("Squat: It stays at 20 kg (it can't go any lighter).");
+  });
+
   it('adds a tip to deloads that depends on the history', () => {
     expect(describeOutcome(squat(deload), 'kg')).toMatch(/drops 62\.5 → 55 kg.*rest the full 5 minutes/);
     expect(describeOutcome(squat({ ...deload, increment: 5 }), 'kg')).toMatch(/adding 2\.5 kg at a time instead of 5 kg/);

@@ -53,7 +53,8 @@ export function applyResult(result: SessionLift, lift: Lift, plates: readonly nu
   }
 
   next.successStreak = 0;
-  next.failStreak = lift.failStreak + 1;
+  // Capped at the limit: when it can't drop (at the bar), it stays "due a deload" rather than counting on.
+  next.failStreak = lift.deloadAfter > 0 ? Math.min(lift.failStreak + 1, lift.deloadAfter) : lift.failStreak + 1;
   next.weight = base;
   const lower = reducedWeight(base, lift.deloadPercent, lift, plates);
   if (lift.deloadAfter > 0 && next.failStreak >= lift.deloadAfter && lower < base) {

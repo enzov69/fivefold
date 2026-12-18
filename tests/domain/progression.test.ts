@@ -69,6 +69,16 @@ describe('applyResult', () => {
     expect(r.outcome.kind).toBe('missed');
   });
 
+  it('stops counting misses at the limit when it is already at the bar', () => {
+    let lift = aLift({ weight: 20 });
+    for (let i = 0; i < 5; i++) {
+      const r = applyResult(anEntry(MISS, { weight: 20 }), lift, KG_PLATES);
+      lift = r.lift;
+      expect(r.outcome).toMatchObject({ kind: 'missed', weight: 20, streak: Math.min(i + 1, 3), limit: 3 });
+    }
+    expect(lift.failStreak).toBe(3);
+  });
+
   it('floors a pound deload at the 45 lb bar', () => {
     const lift = aLift({ weight: 50, barWeight: 45, increment: 5, deloadAfter: 1 });
     const r = applyResult(anEntry(MISS, { weight: 50 }), lift, LB_PLATES);

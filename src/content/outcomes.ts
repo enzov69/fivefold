@@ -6,6 +6,9 @@ import { clean, EPSILON } from '../lib/numbers';
 
 const w = (weight: number, unit: WeightUnit) => `${clean(weight)} ${unit}`;
 
+/** A miss that reached the deload limit only happens when the weight can't go any lower (the bar). */
+const atFloor = (o: Extract<Outcome, { kind: 'missed' }>) => o.limit > 0 && o.streak >= o.limit;
+
 function deloadTip(o: Extract<Outcome, { kind: 'deloaded' }>, unit: WeightUnit): string {
   if (o.deloads >= 2) return 'This lift has stalled more than once: try smaller increments, or 3 sets of 5 instead of 5.';
   if (o.increment > o.step + EPSILON) {
@@ -22,6 +25,7 @@ export function describeOutcome({ name, outcome: o }: LiftOutcome, unit: WeightU
     case 'held':
       return `${who}done at ${w(o.weight, unit)}. ${plural(o.remaining, 'more good workout')} before it goes up.`;
     case 'missed':
+      if (atFloor(o)) return `${who}${w(o.weight, unit)} again next time (it can't go any lighter).`;
       return o.limit > 0
         ? `${who}${w(o.weight, unit)} again next time (miss ${o.streak} of ${o.limit} before it drops).`
         : `${who}${w(o.weight, unit)} again next time.`;
@@ -43,6 +47,7 @@ export function previewOutcome({ name, outcome: o }: LiftOutcome, unloggedSets: 
     case 'deloaded':
       return `${name}: ${missing}That's ${o.after} misses in a row, so it drops to ${w(o.to, unit)}.`;
     case 'missed':
+      if (atFloor(o)) return `${name}: ${missing}It stays at ${w(o.weight, unit)} (it can't go any lighter).`;
       return `${name}: ${missing}It stays at ${w(o.weight, unit)}${o.limit > 0 ? ` (miss ${o.streak} of ${o.limit})` : ''}.`;
     default:
       return `${name}: ${describeOutcome({ liftId: '', name: '', outcome: o }, unit)}`;
