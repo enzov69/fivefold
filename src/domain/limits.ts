@@ -23,6 +23,8 @@ export const LIMITS = {
   plate: { min: 0.1, max: 100 },
   plateSizes: 20,
   restSeconds: { min: 0, max: 3600 },
+  /** How early the "get ready" beep can play, in seconds (0 = off). */
+  restReminder: { min: 0, max: 600 },
   workouts: 26,
   liftsPerWorkout: 20,
   lifts: 200,

@@ -15,8 +15,10 @@ export function nextReps(current: number | null, target: number): number | null 
 }
 
 export const loggedSets = (s: SessionLift): number => s.sets.filter((r) => r !== null).length;
-export const wasAttempted = (s: SessionLift): boolean => loggedSets(s) > 0;
-export const isComplete = (s: SessionLift): boolean => s.sets.every((r) => r !== null);
+/** At least one set logged, and not skipped (a skipped exercise counts as not done at all). */
+export const wasAttempted = (s: SessionLift): boolean => !s.skipped && loggedSets(s) > 0;
+/** Every set logged, or the exercise was skipped for today. */
+export const isComplete = (s: SessionLift): boolean => s.skipped === true || s.sets.every((r) => r !== null);
 /** Every set at the work weight hit the target (more reps count too). Sets at another weight don't count. */
 export const isSuccess = (s: SessionLift): boolean => {
   const work = workSetReps(s);

@@ -27,6 +27,10 @@ export interface Lift {
   successStreak: number;
   failStreak: number;
   deloads: number;
+  /** Rest after a full set, in seconds, for this exercise only. Absent = the Settings default. */
+  restSuccess?: number;
+  /** Rest after a missed set, in seconds, for this exercise only. Absent = the Settings default. */
+  restFail?: number;
 }
 
 export interface WorkoutTemplate {
@@ -59,6 +63,8 @@ export interface SessionLift {
   setWeights?: (number | null)[];
   /** Indices of warmup sets ticked off. */
   warmupsDone: number[];
+  /** Skipped for this workout: no progression, the weight stays. Absent = not skipped. */
+  skipped?: boolean;
 }
 
 /** Why a rest started; decides its length. */
@@ -113,6 +119,8 @@ export interface Settings {
   restSuccess: number;
   restFail: number;
   restWarmup: number;
+  /** Seconds before the end of a rest that the "get ready" beep plays; 0 = no early beep. */
+  restReminder: number;
   warmupsEnabled: boolean;
   keepScreenOn: boolean;
   sounds: boolean;
@@ -142,5 +150,8 @@ export interface AppData {
  * 1 → 2: rest `label` became `kind`; workout results became structured outcomes.
  * 2 → 3: optional per-set weights (`SessionLift.setWeights`) and `Session.lastSetAt`.
  *        Both are optional, so older data reads unchanged.
+ * Still 3, with more optional fields: per-exercise rest (`Lift.restSuccess`/`restFail`),
+ * skipped exercises (`SessionLift.skipped`) and `Settings.restReminder` (absent = 60 s).
+ * Older data reads unchanged, so no bump was needed.
  */
 export const CURRENT_SCHEMA = 3;

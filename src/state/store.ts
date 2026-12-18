@@ -15,6 +15,7 @@ import {
   allSetsLogged,
   applySession,
   forgottenWorkout,
+  newEntry,
   newSession,
   resizeSets,
   restAfterSet,
@@ -22,7 +23,17 @@ import {
   unloggedSets,
 } from '../domain/session';
 import { normalizeSetWeights } from '../domain/sets';
-import type { AppData, Lift, LiftOutcome, Outcome, Session, SessionLift, Settings, WeightUnit } from '../domain/types';
+import type {
+  AppData,
+  Lift,
+  LiftOutcome,
+  Outcome,
+  Session,
+  SessionLift,
+  Settings,
+  WeightUnit,
+  WorkoutTemplate,
+} from '../domain/types';
 import { convert, UNITS } from '../domain/units';
 import { validateData } from '../domain/validate';
 import { DAY_MS, daysBetween } from '../lib/dates';
@@ -33,6 +44,9 @@ export interface BreakInfo {
   daysOff: number;
   percent: number;
 }
+
+/** Whether a change made during a workout is for today only or also saved to the program. */
+export type ChangeScope = 'today' | 'program';
 
 export interface FinishPreview {
   outcome: LiftOutcome;
@@ -262,6 +276,7 @@ export class Store {
         deloadPercent: clamp(updated.deloadPercent, LIMITS.deloadPercent.min, LIMITS.deloadPercent.max),
         cues: updated.cues.slice(0, LIMITS.cues).map((c) => c.slice(0, LIMITS.cueLength)),
       };
+      setRestOverrides(lift, updated);
       d.lifts[i] = lift;
       // Keep an open workout in step with edits to this exercise.
       for (const e of d.active?.lifts ?? []) {
@@ -324,7 +339,8 @@ export class Store {
       const previous = lift.sets[set] ?? null;
       lift.sets[set] = reps === null ? null : clampInt(reps, LIMITS.loggedReps.min, LIMITS.loggedReps.max);
       if (reps !== null) session.lastSetAt = this.now();
-      session.rest = restAfterSet(session, lift, previous, lift.sets[set] ?? null, d.settings, this.now());
+      const overrides = d.lifts.find((l) => l.id === lift.liftId);
+      session.rest = restAfterSet(session, lift, previous, lift.sets[set] ?? null, d.settings, this.now(), overrides);
     });
   }
 
@@ -441,6 +457,82 @@ export class Store {
       d.active = null;
     });
     this.closeWorkout();
+  }
+
+  // ---------------------------------------------------------------- changing today's exercises
+
+  /** The program workout the open workout came from. */
+  get activeTemplate(): WorkoutTemplate | undefined {
+    const id = this.data.active?.workoutId;
+    return id ? this.data.program.workouts.find((w) => w.id === id) : undefined;
+  }
+
+  /** Skips an exercise for today (no progression, its weight stays), or undoes that. Logged sets are kept. */
+  skipLift(entry: number, skipped = true): void {
+    this.mutateActive((session) => {
+      const lift = session.lifts[entry];
+      if (!lift) return;
+      if (skipped) lift.skipped = true;
+      else delete lift.skipped;
+      if (allSetsLogged(session)) session.rest = null;
+    });
+  }
+
+  /**
+   * Swaps today's exercise at `entry` for `lift` (new, or one already saved). With scope
+   * 'program', the program's workout swaps it too, so future workouts use it.
+   */
+  replaceLift(entry: number, lift: Lift, scope: ChangeScope = 'today'): void {
+    const session = this.data.active;
+    const old = session?.lifts[entry];
+    if (!session || !old || old.liftId === lift.id) return;
+    if (session.lifts.some((e, i) => i !== entry && e.liftId === lift.id)) return;
+    if (!this.canSaveLift(lift)) return;
+    this.mutateActive((s, d) => {
+      const saved = saveLift(d, lift);
+      s.lifts[entry] = newEntry(saved, newId());
+      if (scope !== 'program') return;
+      const template = d.program.workouts.find((w) => w.id === s.workoutId);
+      if (!template) return;
+      template.liftIds = template.liftIds.includes(saved.id)
+        ? template.liftIds.filter((id) => id !== old.liftId)
+        : template.liftIds.map((id) => (id === old.liftId ? saved.id : id));
+    });
+  }
+
+  /** True when another exercise can be added to the open workout. */
+  get canAddToWorkout(): boolean {
+    return (this.data.active?.lifts.length ?? LIMITS.liftsPerWorkout) < LIMITS.liftsPerWorkout;
+  }
+
+  /** Adds an exercise to the end of today's workout, and with scope 'program' to the program's workout too. */
+  addLiftToWorkout(lift: Lift, scope: ChangeScope = 'today'): void {
+    const session = this.data.active;
+    if (!session || !this.canAddToWorkout || session.lifts.some((e) => e.liftId === lift.id)) return;
+    if (!this.canSaveLift(lift)) return;
+    this.mutateActive((s, d) => {
+      const saved = saveLift(d, lift);
+      s.lifts.push(newEntry(saved, newId()));
+      if (scope !== 'program') return;
+      const template = d.program.workouts.find((w) => w.id === s.workoutId);
+      if (template && !template.liftIds.includes(saved.id) && template.liftIds.length < LIMITS.liftsPerWorkout) {
+        template.liftIds.push(saved.id);
+      }
+    });
+  }
+
+  /** Room for `lift`: it's already saved, or there's space for one more exercise. */
+  private canSaveLift(lift: Lift): boolean {
+    return this.data.lifts.some((l) => l.id === lift.id) || this.data.lifts.length < LIMITS.lifts;
+  }
+
+  /** Gives every exercise the same rest times as `liftId` (its own, or the defaults when it has none). */
+  applyRestToAllLifts(liftId: string): void {
+    const source = this.lift(liftId);
+    if (!source) return;
+    this.mutate((d) => {
+      for (const l of d.lifts) setRestOverrides(l, source);
+    });
   }
 
   // ---------------------------------------------------------------- history
@@ -602,6 +694,7 @@ export class Store {
       s.restSuccess = rest(s.restSuccess);
       s.restFail = rest(s.restFail);
       s.restWarmup = rest(s.restWarmup);
+      s.restReminder = clampInt(s.restReminder, LIMITS.restReminder.min, LIMITS.restReminder.max);
       s.plates = [...new Set(s.plates.map(tidy))]
         .filter((p) => p >= LIMITS.plate.min && p <= LIMITS.plate.max)
         .sort((a, b) => b - a)
@@ -721,6 +814,24 @@ export class Store {
     await this.restore(data);
     return true;
   }
+}
+
+/** Copies `from`'s rest overrides onto `to` (clamped), removing any that `from` doesn't have. */
+function setRestOverrides(to: Lift, from: Pick<Lift, 'restSuccess' | 'restFail'>): void {
+  for (const key of ['restSuccess', 'restFail'] as const) {
+    const v = from[key];
+    if (v === undefined || !Number.isFinite(v)) delete to[key];
+    else to[key] = clampInt(v, LIMITS.restSeconds.min, LIMITS.restSeconds.max);
+  }
+}
+
+/** The saved copy of `lift`, adding it to the exercise list when it's new. */
+function saveLift(d: AppData, lift: Lift): Lift {
+  const existing = d.lifts.find((l) => l.id === lift.id);
+  if (existing) return existing;
+  const copy = structuredClone(lift);
+  d.lifts.push(copy);
+  return copy;
 }
 
 function isIndex(i: number, length: number): boolean {
