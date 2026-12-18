@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { useNav, useStore } from '../../../app/context';
+import { openWorkoutWarning } from '../../../content/restore';
 import { parseBackup } from '../../../data/backupFile';
 import { makeExportFiles } from '../../../data/exportFiles';
 import { LIMITS } from '../../../domain/limits';
@@ -84,7 +85,8 @@ export function SettingsScreen({ onShowInstall }: { onShowInstall: () => void })
       title: 'Replace your data with this backup?',
       message:
         `The backup has ${plural(data.history.length, 'workout')}${last ? `, the last on ${mediumDate(last.startedAt)}` : ''}, in ${data.settings.unit}. ` +
-        `Your current data (${plural(history.length, 'workout')}) is kept as an automatic backup first, so you can undo this.`,
+        `Your current data (${plural(history.length, 'workout')}) is kept as an automatic backup first, so you can undo this.` +
+        openWorkoutWarning(store.data.active),
       confirm: 'Restore backup',
       destructive: true,
     });
