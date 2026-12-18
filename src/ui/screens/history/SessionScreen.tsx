@@ -5,7 +5,7 @@ import { LIMITS } from '../../../domain/limits';
 import { nextReps } from '../../../domain/progression';
 import { atWorkWeight, hasSetWeights, setWeightOf } from '../../../domain/sets';
 import type { Session } from '../../../domain/types';
-import { displayNumber, formatDuration, formatWeight, mediumDateTime, shortDay } from '../../../lib/format';
+import { displayNumber, formatDuration, formatWeight, mediumDateTime } from '../../../lib/format';
 import { NumberField } from '../../components/controls';
 import { useDialog } from '../../components/Dialog';
 import { ActionRow, Empty, Footnote, SectionTitle, SubScreen } from '../../components/layout';
@@ -97,7 +97,7 @@ export function SessionScreen({ id }: { id: string }) {
                 </span>
               );
             })}
-          </div>
+          </SetRow>
         </section>
       ))}
       <Footnote>
