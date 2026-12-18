@@ -2,13 +2,28 @@
 
 import type { ComponentChildren } from 'preact';
 import { useNav } from '../../app/context';
+import { displayNumber } from '../../lib/format';
 import { Icon, type IconName } from './Icon';
 
-export function TopBar({ title, left, right }: { title: string; left?: ComponentChildren; right?: ComponentChildren }) {
+export function TopBar({
+  title,
+  subtitle,
+  left,
+  right,
+}: {
+  title: string;
+  /** A second, smaller line under the title (a date, the time elapsed). */
+  subtitle?: ComponentChildren;
+  left?: ComponentChildren;
+  right?: ComponentChildren;
+}) {
   return (
     <header class="topbar">
       <div class="topbar-side">{left}</div>
-      <h1>{title}</h1>
+      <div class="topbar-title">
+        <h1>{title}</h1>
+        {subtitle && <p class="topbar-sub">{subtitle}</p>}
+      </div>
       <div class="topbar-side end">{right}</div>
     </header>
   );
@@ -24,10 +39,20 @@ export function BackButton({ label = 'Back', onClick }: { label?: string; onClic
 }
 
 /** A screen pushed over the tabs, with a back button. */
-export function SubScreen({ title, right, children }: { title: string; right?: ComponentChildren; children: ComponentChildren }) {
+export function SubScreen({
+  title,
+  subtitle,
+  right,
+  children,
+}: {
+  title: string;
+  subtitle?: ComponentChildren;
+  right?: ComponentChildren;
+  children: ComponentChildren;
+}) {
   return (
     <>
-      <TopBar title={title} left={<BackButton />} right={right} />
+      <TopBar title={title} subtitle={subtitle} left={<BackButton />} right={right} />
       <div class="screen-body">{children}</div>
     </>
   );
@@ -137,6 +162,31 @@ export function InfoRow({ label, value }: { label: ComponentChildren; value: Com
   );
 }
 
+/** Key numbers as tiles, two to a row. */
+export function Stats({ children }: { children: ComponentChildren }) {
+  return <div class="stats">{children}</div>;
+}
+
+/** A weight for a stat tile: the number large, the unit small. `signed` adds a + to gains. */
+export function StatWeight({ value, unit, signed }: { value: number; unit: string; signed?: boolean }) {
+  return (
+    <>
+      {signed && value > 0 ? '+' : ''}
+      {displayNumber(value)}
+      <small>{unit}</small>
+    </>
+  );
+}
+
+export function Stat({ label, value }: { label: ComponentChildren; value: ComponentChildren }) {
+  return (
+    <div class="stat">
+      <span class="stat-label">{label}</span>
+      <span class="stat-value">{value}</span>
+    </div>
+  );
+}
+
 /** A full-width tappable notice. */
 export function BannerButton({
   children,
@@ -176,11 +226,25 @@ export function Banner({
   );
 }
 
-export function Empty({ icon, children }: { icon?: IconName; children: ComponentChildren }) {
+export function Empty({
+  icon,
+  title,
+  children,
+  action,
+}: {
+  icon?: IconName;
+  /** A short headline above the explanation. */
+  title?: string;
+  children: ComponentChildren;
+  /** A button that gets the person going (e.g. start a workout). */
+  action?: ComponentChildren;
+}) {
   return (
     <div class="empty">
       {icon && <Icon name={icon} size={44} />}
+      {title && <h2 class="empty-title">{title}</h2>}
       <p>{children}</p>
+      {action}
     </div>
   );
 }

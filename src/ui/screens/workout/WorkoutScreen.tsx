@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { useStore } from '../../../app/context';
+import { useNav, useStore } from '../../../app/context';
 import { previewOutcome } from '../../../content/outcomes';
 import type { Session } from '../../../domain/types';
 import { formatDuration } from '../../../lib/format';
@@ -8,7 +8,8 @@ import { keepScreenOn } from '../../../platform/wakeLock';
 import { Segmented, type SegmentOption } from '../../components/controls';
 import { useDialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
-import { TopBar } from '../../components/layout';
+import { ActionRow, TopBar } from '../../components/layout';
+import { useEscape } from '../../hooks/useEscape';
 import { useTicker } from '../../hooks/useTicker';
 import { LiftDetailScreen } from '../lift/LiftDetailScreen';
 import { NoteSheet } from './NoteSheet';
@@ -28,8 +29,15 @@ const ELAPSED_TICK_MS = 15_000;
 /** The workout in progress, or its summary once finished. */
 export function WorkoutScreen() {
   const store = useStore();
+  const nav = useNav();
   const session = store.data.active;
-  if (store.summary) return <Summary session={store.summary} unit={store.unit} onDone={() => store.closeWorkout()} />;
+  if (store.summary) {
+    const done = () => {
+      store.closeWorkout();
+      nav.goTo('today');
+    };
+    return <Summary session={store.summary} unit={store.unit} onDone={done} />;
+  }
   if (!session) return null;
   return <ActiveWorkout session={session} />;
 }
@@ -74,6 +82,8 @@ function ActiveWorkout({ session }: { session: Session }) {
 
   const pickedEntry = picking ? session.lifts[picking.entry] : undefined;
   const covered = detailId !== null || noteOpen || picking !== null;
+  // The reps sheet and the exercise screen close with Escape too (the note sheet handles its own).
+  useEscape(picking ? () => setPicking(null) : detailId ? () => setDetailId(null) : null);
 
   return (
     <>
@@ -81,14 +91,10 @@ function ActiveWorkout({ session }: { session: Session }) {
       <div class="screen modal layer-workout" inert={covered} onPointerDown={unlockAudio} onClick={unlockAudio}>
         <TopBar
           title={session.workoutName}
+          subtitle={<Elapsed since={session.startedAt} />}
           left={
             <button type="button" class="icon-btn" aria-label="Minimise workout" onClick={() => store.closeWorkout()}>
               <Icon name="down" />
-            </button>
-          }
-          right={
-            <button type="button" class="btn text danger" onClick={discard}>
-              Discard
             </button>
           }
         />
@@ -99,9 +105,9 @@ function ActiveWorkout({ session }: { session: Session }) {
           ) : (
             <WorkSets session={session} onOpenLift={setDetailId} onPickReps={setPicking} />
           )}
-          <p class="footnote center">
-            Started <Elapsed since={session.startedAt} /> ago
-          </p>
+          <div class="list spaced-top">
+            <ActionRow danger label="Discard workout" onClick={discard} />
+          </div>
         </div>
         <div class="workout-footer">
           {session.rest && <RestBar rest={session.rest} />}
@@ -148,8 +154,10 @@ function ActiveWorkout({ session }: { session: Session }) {
   );
 }
 
+/** "Started just now", then "12m elapsed", under the workout title. */
 function Elapsed({ since }: { since: number }) {
   const store = useStore();
   useTicker(ELAPSED_TICK_MS);
-  return <span class="num">{formatDuration(store.now() - since)}</span>;
+  const ms = store.now() - since;
+  return <span>{ms < 60_000 ? 'Started just now' : `${formatDuration(ms)} elapsed`}</span>;
 }

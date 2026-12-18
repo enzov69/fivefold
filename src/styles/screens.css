@@ -32,12 +32,8 @@
   font-size: 19px;
   font-weight: 600;
 }
-.exercise-head .target {
-  font-variant-numeric: tabular-nums;
-}
 .exercise-head .target strong {
   font-size: 24px;
-  font-weight: 700;
 }
 .exercise-head .chev {
   color: var(--accent);
@@ -53,12 +49,28 @@
   font-size: 14px;
   color: var(--text-soft);
 }
+/* Warmup tick: an empty circle, then a filled check; done rows fade back. */
 .check {
+  flex: 0 0 auto;
   display: inline-flex;
-  color: var(--muted);
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
 }
 .check.done {
-  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.check.done svg {
+  stroke-width: 3;
+}
+.warmup-row[aria-pressed="true"] .grow,
+.warmup-row[aria-pressed="true"] .value {
+  opacity: 0.45;
 }
 
 .workout-footer {
@@ -77,12 +89,17 @@
   flex: 1;
 }
 
-/* Rest timer */
+/* Rest timer: one compact row docked above the footer buttons. */
 .rest {
-  margin-bottom: 8px;
-  padding: 10px 14px 12px;
-  border-radius: var(--radius);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  margin: -8px -16px 8px;
+  padding: 6px 8px 4px 16px;
   background: var(--card);
+  border-bottom: 1px solid var(--line);
 }
 .rest.flash,
 .rest-pill.flash {
@@ -94,46 +111,52 @@
     color: var(--accent-ink);
   }
 }
-.rest-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.rest-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--raised);
 }
-.rest-clock {
-  flex: 1;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+.rest-progress > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s linear;
 }
 .rest .clock {
-  font-size: 44px;
+  font-size: 32px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1;
+  letter-spacing: -0.5px;
   font-variant-numeric: tabular-nums;
 }
 .rest.over .clock {
   color: var(--accent);
 }
-.rest-caption {
+.rest-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.rest-reason {
   font-size: 15px;
-  color: var(--text-soft);
-}
-.rest-meta {
-  font-size: 13px;
-  color: var(--text-dim);
-}
-.progress {
-  height: 5px;
-  margin-top: 8px;
-  border-radius: 99px;
-  background: var(--raised);
+  font-weight: 600;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
-.progress > div {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 99px;
-  transition: width 0.25s linear;
+.rest-target {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.rest .rest-add {
+  min-height: 36px;
+  padding: 0 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .rest-pill {
@@ -152,6 +175,7 @@
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
   font-weight: 600;
 }
+.rest-pill.low,
 .layer-workout-detail .rest-pill {
   bottom: calc(var(--safe-bottom) + 12px);
 }
@@ -241,14 +265,65 @@
   vertical-align: -3px;
 }
 .install-body .banner {
-  margin-top: 16px;
+  margin: 16px 0 0;
 }
-.install-body .btn.text {
-  margin-top: 4px;
+.screen.modal .install-body {
+  padding-bottom: 16px;
+}
+.install-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px calc(var(--safe-bottom) + 8px);
+  background: rgba(18, 18, 20, 0.95);
+  border-top: 1px solid var(--line);
 }
 
 /* Room for the floating rest timer so it never hides the end of a page. */
-.screen-body.with-rest-pill,
-.with-rest-pill .screen-body {
+.screen-body.with-rest-pill {
   padding-bottom: calc(var(--tabbar) + var(--safe-bottom) + 88px);
+}
+.screen.modal.with-rest-pill .screen-body,
+.screen.modal.layer-workout-detail .screen-body {
+  padding-bottom: calc(var(--safe-bottom) + 84px);
+}
+
+/* A one-time tip, dismissed for good. */
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 10px 4px 10px 14px;
+  border-radius: var(--radius-small);
+  background: var(--accent-wash);
+  font-size: 14px;
+}
+.hint p {
+  margin: 0;
+  padding-top: 2px;
+}
+.hint .icon-btn {
+  margin: -8px 0;
+}
+
+/* ---------- progress ---------- */
+.single-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+.card-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.chart-empty {
+  margin: 24px 0 16px;
+  text-align: center;
+}
+.table .reps {
+  word-spacing: 0.1em;
 }

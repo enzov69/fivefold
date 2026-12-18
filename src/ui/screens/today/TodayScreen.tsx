@@ -4,10 +4,11 @@ import type { Upcoming } from '../../../domain/schedule';
 import { estimatedMinutes } from '../../../domain/stats';
 import type { Lift, Session } from '../../../domain/types';
 import { isSameDay } from '../../../lib/dates';
-import { clockTime, formatWeight, longDay } from '../../../lib/format';
+import { clockTime, longDay } from '../../../lib/format';
 import type { BreakInfo } from '../../../state/store';
 import { Stepper } from '../../components/controls';
 import { Icon } from '../../components/Icon';
+import { Load } from '../../components/Load';
 import { BannerButton, Card, Footnote, PageTitle, SectionTitle } from '../../components/layout';
 import { type Direction, direction, TrendIcon } from '../../components/Trend';
 
@@ -27,12 +28,6 @@ export function TodayScreen() {
 
       {info && <WelcomeBack info={info} />}
 
-      {store.needsExportReminder && !data.active && (
-        <BannerButton tone="warn" onClick={() => nav.goTo('settings')}>
-          <strong>Back up your log.</strong> It's been a while since your last export. Save a copy to Files in Settings.
-        </BannerButton>
-      )}
-
       {data.active ? (
         <ActiveCard session={data.active} />
       ) : next ? (
@@ -41,6 +36,13 @@ export function TodayScreen() {
         <Card>
           <span class="muted">Your program has no workouts yet. Add one in the Program tab.</span>
         </Card>
+      )}
+
+      {/* One notice at most above the workout; the backup reminder waits below it. */}
+      {store.needsExportReminder && !data.active && (
+        <BannerButton tone="warn" onClick={() => nav.goTo('settings')}>
+          <strong>Back up your log.</strong> It's been a while since your last export. Save a copy to Files in Settings.
+        </BannerButton>
       )}
 
       {data.history.length === 0 && !data.active && (
@@ -72,9 +74,7 @@ function LiftLine({ lift, trend }: { lift: Lift; trend: Direction }) {
     <div class="lift-line">
       <span class="name">{lift.name}</span>
       <TrendIcon direction={trend} />
-      <span class="num">
-        {lift.sets}×{lift.reps}&nbsp; {lift.weight > 0 ? formatWeight(lift.weight, store.unit) : 'Bodyweight'}
-      </span>
+      <Load sets={lift.sets} reps={lift.reps} weight={lift.weight} unit={store.unit} />
     </div>
   );
 }
@@ -151,9 +151,7 @@ function ActiveCard({ session }: { session: Session }) {
       {session.lifts.map((l) => (
         <div key={l.id} class="lift-line">
           <span class="name">{l.name}</span>
-          <span class="num muted">
-            {l.sets.length}×{l.targetReps} {l.weight > 0 ? formatWeight(l.weight, store.unit) : 'Bodyweight'}
-          </span>
+          <Load sets={l.sets.length} reps={l.targetReps} weight={l.weight} unit={store.unit} />
         </div>
       ))}
       <button type="button" class="btn primary block spaced-top" onClick={() => store.startWorkout()}>

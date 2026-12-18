@@ -347,25 +347,39 @@ textarea.field.tall {
 }
 
 /* ---------- sets ---------- */
+/* Five equal circles across the row; more than five sets wrap at the same size. */
 .set-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
-  flex-wrap: wrap;
+  max-width: calc(5 * var(--set-max) + 4 * 10px);
   padding: 2px 0 4px;
+  --set-max: 72px;
+}
+.set-row.many {
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  max-width: none;
 }
 .set-btn {
   flex: 0 0 auto;
   width: 56px;
   height: 56px;
-  border-radius: 17px;
+  border-radius: 50%;
   background: var(--raised);
   border: 2px solid var(--line-strong);
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   transition: transform 0.08s ease;
   -webkit-touch-callout: none;
+}
+.set-row .set-btn {
+  width: 100%;
+  max-width: var(--set-max);
+  height: auto;
+  aspect-ratio: 1;
+  justify-self: center;
 }
 .set-btn:active {
   transform: scale(0.92);
@@ -384,12 +398,6 @@ textarea.field.tall {
   background: transparent;
   border-color: var(--miss);
   color: var(--miss);
-}
-.set-btn.small {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  font-size: 18px;
 }
 .set-btn[aria-pressed="true"] {
   outline: 3px solid var(--text);
@@ -605,4 +613,17 @@ textarea.field.tall {
 }
 .lift-line .name {
   flex: 1;
+}
+
+/* A lift's load: "5×5" muted, the weight bold. */
+.load {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.load-sets {
+  margin-right: 2px;
+  color: var(--muted);
+}
+.load strong {
+  font-weight: 700;
 }

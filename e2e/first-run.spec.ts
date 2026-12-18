@@ -7,7 +7,7 @@ test('first launch shows the install guide, then the starting program', async ({
   await app.button('Got it').click();
   await expect(page.getByRole('heading', { name: 'Fivefold 5×5' })).toBeVisible();
   await expect(app.button('Start workout A')).toBeVisible();
-  await expect(page.getByText('5×5  20 kg').first()).toBeVisible();
+  await expect(page.getByText('5×5 20 kg').first()).toBeVisible();
   // Nothing scrolls sideways on a phone.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 

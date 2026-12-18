@@ -38,16 +38,14 @@ export function Warmups({ session }: { session: Session }) {
                     <button
                       type="button"
                       key={i}
-                      class="row"
+                      class="row warmup-row"
                       aria-pressed={done}
                       onClick={() => {
                         haptic();
                         store.toggleWarmup(e, i, sets.length);
                       }}
                     >
-                      <span class={done ? 'check done' : 'check'}>
-                        <Icon name={done ? 'check' : 'plus'} />
-                      </span>
+                      <span class={done ? 'check done' : 'check'}>{done && <Icon name="check" size={16} />}</span>
                       <span class="grow num">
                         {w.reps} × {formatWeight(w.weight, unit)}
                       </span>

@@ -9,7 +9,7 @@ test('switching to pounds converts weights', async ({ app, page }) => {
   await app.button('Pounds').click();
   await app.button('Switch to lb').click();
   await app.tab('Today');
-  await expect(page.getByText('5×5  45 lb').first()).toBeVisible();
+  await expect(page.getByText('5×5 45 lb').first()).toBeVisible();
 });
 
 test('export a backup and restore it', async ({ app, page }, testInfo) => {
@@ -68,11 +68,12 @@ test('works offline after the first visit', async ({ app, page, context }) => {
   await context.setOffline(false);
 });
 
-test('the app makes no requests to other sites', async ({ app, page }) => {
+test('the app makes no requests to other sites', async ({ app, page, baseURL }) => {
+  const own = baseURL ?? 'http://localhost:4173/';
   const foreign: string[] = [];
   page.on('request', (r) => {
     const url = r.url();
-    if (!url.startsWith('http://localhost:4173/') && !url.startsWith('data:') && !url.startsWith('blob:')) foreign.push(url);
+    if (!url.startsWith(own) && !url.startsWith('data:') && !url.startsWith('blob:')) foreign.push(url);
   });
   await app.open({ seed: withHistory(3) });
   await app.startWorkout('B');
