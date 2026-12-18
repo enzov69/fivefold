@@ -7,6 +7,8 @@ const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self
 
 /** Cache lookups ignore query strings and Vary headers so offline loads always hit. */
 const MATCH = { ignoreSearch: true, ignoreVary: true };
+/** This app's caches are named "fivefold-<hash>"; caches of anything else on this site are left alone. */
+const CACHE_PREFIX = VERSION.slice(0, VERSION.lastIndexOf('-') + 1);
 
 sw.addEventListener('install', (event) => {
   // `cache: 'reload'` skips the HTTP cache so a new version never caches stale files.
@@ -17,7 +19,7 @@ sw.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => sw.clients.claim()),
   );
 });
