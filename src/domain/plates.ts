@@ -92,6 +92,18 @@ export function loadableAtOrBelow(total: number, bar: number, available: readonl
   return tidy(bar + 2 * plates.reduce((a, p) => a + p, 0));
 }
 
+/** The lightest total you can load that isn't below `total` (the bar when `total` is at or under it). */
+export function loadableAtOrAbove(total: number, bar: number, available: readonly number[]): number {
+  if (total <= bar + EPSILON) return bar;
+  const s = solve(available);
+  if (!s) return tidy(total);
+  const target = Math.ceil(((total - bar) / 2) * (SCALE / s.unit) - EPSILON);
+  for (let k = target; k < s.fewest.length; k++) {
+    if (Number.isFinite(s.fewest[k] ?? Number.POSITIVE_INFINITY)) return tidy(bar + (2 * k * s.unit) / SCALE);
+  }
+  return loadableAtOrBelow(total, bar, available);
+}
+
 /** The smallest change your plates allow: one pair of the smallest plate. */
 export function loadingStep(available: readonly number[]): number {
   const positive = available.filter((p) => p > 0);

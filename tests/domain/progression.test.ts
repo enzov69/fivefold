@@ -21,6 +21,15 @@ describe('applyResult', () => {
     expect(lift.weight).toBe(62.5);
   });
 
+  it('rounds an increase up to what your plates can load', () => {
+    const noSmallPlates = [20, 10, 5, 2.5];
+    const { lift, outcome } = applyResult(anEntry(FULL), aLift(), noSmallPlates);
+    expect(outcome).toEqual({ kind: 'increased', from: 60, to: 65 });
+    expect(lift.weight).toBe(65);
+    const deadlift = applyResult(anEntry([5], { weight: 100 }), aLift({ weight: 100, increment: 5, sets: 1 }), noSmallPlates);
+    expect(deadlift.lift.weight).toBe(105);
+  });
+
   it('repeats the weight after a miss and counts the streak', () => {
     const { lift, outcome } = applyResult(anEntry(MISS), aLift(), KG_PLATES);
     expect(outcome).toEqual({ kind: 'missed', weight: 60, streak: 1, limit: 3 });

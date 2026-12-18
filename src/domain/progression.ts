@@ -4,7 +4,7 @@
  */
 
 import { tidy } from '../lib/numbers';
-import { loadableAtOrBelow, loadingStep } from './plates';
+import { loadableAtOrAbove, loadableAtOrBelow, loadingStep } from './plates';
 import type { Lift, Outcome, SessionLift } from './types';
 
 /** Tapping a set: empty → all reps, then one fewer each tap, then back to empty. */
@@ -43,7 +43,9 @@ export function applyResult(result: SessionLift, lift: Lift, plates: readonly nu
     next.successStreak = lift.successStreak + 1;
     if (lift.increment > 0 && next.successStreak >= every) {
       next.successStreak = 0;
-      next.weight = tidy(base + lift.increment);
+      // At least the increment, rounded up to what your plates can load (no 1.25s: 60 → 65 kg).
+      const target = base + lift.increment;
+      next.weight = plates.length ? loadableAtOrAbove(target, lift.barWeight, plates) : tidy(target);
       return { lift: next, outcome: { kind: 'increased', from: base, to: next.weight } };
     }
     next.weight = base;
