@@ -11,7 +11,17 @@ import { LIMITS } from '../domain/limits';
 import { loadingStep } from '../domain/plates';
 import { afterBreak, breakDeloadPercent, nextReps } from '../domain/progression';
 import { type LiftEntry, lastEntry, liftEntries, type Upcoming, upcomingWorkouts } from '../domain/schedule';
-import { allSetsLogged, applySession, newSession, resizeSets, restAfterSet, unloggedSets } from '../domain/session';
+import {
+  allSetsLogged,
+  applySession,
+  forgottenWorkout,
+  newSession,
+  resizeSets,
+  restAfterSet,
+  setSetWeight,
+  unloggedSets,
+} from '../domain/session';
+import { normalizeSetWeights } from '../domain/sets';
 import type { AppData, Lift, LiftOutcome, Outcome, Session, SessionLift, Settings, WeightUnit } from '../domain/types';
 import { convert, UNITS } from '../domain/units';
 import { validateData } from '../domain/validate';
@@ -73,6 +83,7 @@ export class Store {
       store.dirty = true;
       await store.flush();
     }
+    store.endForgottenWorkout();
     // iOS can close the app between sets; reopen straight into the workout.
     store.workoutOpen = store.data.active !== null;
     return store;
@@ -284,8 +295,18 @@ export class Store {
       const lift = session.lifts[entry];
       if (!lift || set < 0 || set >= lift.sets.length) return;
       const previous = lift.sets[set] ?? null;
-      lift.sets[set] = reps === null ? null : clampInt(reps, 0, LIMITS.reps.max);
+      lift.sets[set] = reps === null ? null : clampInt(reps, LIMITS.loggedReps.min, LIMITS.loggedReps.max);
+      if (reps !== null) session.lastSetAt = this.now();
       session.rest = restAfterSet(session, lift, previous, lift.sets[set] ?? null, d.settings, this.now());
+    });
+  }
+
+  /** Gives one set its own weight (e.g. a lighter back-off set); null puts it back at the work weight. */
+  setSetWeight(entry: number, set: number, weight: number | null): void {
+    this.mutateActive((session) => {
+      const lift = session.lifts[entry];
+      if (!lift) return;
+      setSetWeight(lift, set, weight === null ? null : tidy(clamp(weight, LIMITS.weight.min, LIMITS.weight.max)));
     });
   }
 
@@ -338,8 +359,11 @@ export class Store {
     return this.data.active !== null && allSetsLogged(this.data.active);
   }
 
-  /** Ends the workout, applies progression, and shows the summary. */
-  finishWorkout(): void {
+  /**
+   * Ends the workout, applies progression, and shows the summary. `at` sets the finish time
+   * (default now); `quiet` skips the summary (used when a forgotten workout is ended for you).
+   */
+  finishWorkout({ at, quiet = false }: { at?: number; quiet?: boolean } = {}): void {
     const active = this.data.active;
     if (!active) return;
     let finished: Session | null = null;
@@ -348,7 +372,7 @@ export class Store {
       if (!session) return;
       const { lifts, outcomes } = applySession(d.lifts, session, d.settings.plates);
       d.lifts = lifts;
-      session.finishedAt = this.now();
+      session.finishedAt = at ?? this.now();
       session.rest = null;
       session.outcome = outcomes;
       d.history.push(session);
@@ -357,10 +381,28 @@ export class Store {
       d.active = null;
       finished = session;
     });
-    this.summary = finished;
-    this.workoutOpen = true;
+    this.summary = quiet ? null : finished;
+    this.workoutOpen = !quiet;
     this.emit();
     void this.flush();
+  }
+
+  /**
+   * A workout left open for hours (started 3+ hours ago, nothing logged for 3 hours) is
+   * finished as of its last set, or discarded when nothing was logged, with a notice.
+   */
+  endForgottenWorkout(): void {
+    const active = this.data.active;
+    if (!active) return;
+    const action = forgottenWorkout(active, this.now());
+    if (!action) return;
+    if (action.action === 'discard') {
+      this.discardWorkout();
+      this.showNotice('info', NOTICES.forgottenDiscarded(active.workoutName));
+    } else {
+      this.finishWorkout({ at: action.at, quiet: true });
+      this.showNotice('info', NOTICES.forgottenFinished(active.workoutName, action.at));
+    }
   }
 
   discardWorkout(): void {
@@ -563,13 +605,24 @@ export class Store {
         return { ...l, barWeight, increment, weight: l.weight > 0 ? Math.max(barWeight, loadable(l.weight)) : 0 };
       });
       for (const s of d.history) {
-        for (const e of s.lifts) e.weight = precise(conv(e.weight));
+        for (const e of s.lifts) {
+          e.weight = precise(conv(e.weight));
+          if (e.setWeights) e.setWeights = e.setWeights.map((w) => (w === null ? null : precise(conv(w))));
+        }
         s.outcome = s.outcome?.map((o) => ({ ...o, outcome: convertOutcome(o.outcome, conv, step) })) ?? null;
       }
       // Today's weights follow the program's, unless they were changed for this workout.
       for (const e of d.active?.lifts ?? []) {
         const lift = d.lifts.find((l) => l.id === e.liftId);
         e.weight = lift && same(e.weight, oldWeights.get(e.liftId) ?? Number.NaN) ? lift.weight : loadable(e.weight);
+        if (e.setWeights) {
+          const setWeights = normalizeSetWeights({
+            ...e,
+            setWeights: e.setWeights.map((w) => (w === null ? null : loadable(w))),
+          });
+          if (setWeights) e.setWeights = setWeights;
+          else delete e.setWeights;
+        }
       }
       for (const bw of d.bodyWeights) bw.weight = clamp(precise(conv(bw.weight)), LIMITS.bodyWeight.min, LIMITS.bodyWeight.max);
       d.settings.plates = [...b.defaultPlates];

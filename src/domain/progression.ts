@@ -5,6 +5,7 @@
 
 import { tidy } from '../lib/numbers';
 import { loadableAtOrBelow, loadingStep } from './plates';
+import { workSetReps } from './sets';
 import type { Lift, Outcome, SessionLift } from './types';
 
 /** Tapping a set: empty → all reps, then one fewer each tap, then back to empty. */
@@ -16,7 +17,11 @@ export function nextReps(current: number | null, target: number): number | null 
 export const loggedSets = (s: SessionLift): number => s.sets.filter((r) => r !== null).length;
 export const wasAttempted = (s: SessionLift): boolean => loggedSets(s) > 0;
 export const isComplete = (s: SessionLift): boolean => s.sets.every((r) => r !== null);
-export const isSuccess = (s: SessionLift): boolean => s.sets.length > 0 && s.sets.every((r) => r !== null && r >= s.targetReps);
+/** Every set at the work weight hit the target (more reps count too). Sets at another weight don't count. */
+export const isSuccess = (s: SessionLift): boolean => {
+  const work = workSetReps(s);
+  return work.length > 0 && work.every((r) => r !== null && r >= s.targetReps);
+};
 export const totalReps = (s: SessionLift): number => s.sets.reduce<number>((a, r) => a + (r ?? 0), 0);
 export const bestSetReps = (s: SessionLift): number => Math.max(0, ...s.sets.map((r) => r ?? 0));
 
