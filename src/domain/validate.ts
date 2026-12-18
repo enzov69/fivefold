@@ -268,7 +268,7 @@ function validProgram(v: unknown, liftIds: ReadonlySet<string>): Program {
   });
   if (workouts.length === 0) throw new ValidationError('The program has no workouts.');
   const nextIndex = int(p.nextIndex, 'Next workout', { min: 0, max: LIMITS.workouts }, 0);
-  return {
+  const program: Program = {
     name: str(p.name, 'Program name', 'Fivefold 5×5', LIMITS.nameLength),
     workouts: uniqueBy(workouts, (w) => w.id),
     trainingDays: [
@@ -276,6 +276,11 @@ function validProgram(v: unknown, liftIds: ReadonlySet<string>): Program {
     ].sort((a, b) => a - b),
     nextIndex: nextIndex < workouts.length ? nextIndex : 0,
   };
+  // Optional: the day the next workout was moved to. Anything unusable is dropped, not refused.
+  if (typeof p.nextDate === 'number' && Number.isFinite(p.nextDate) && p.nextDate > 0 && p.nextDate <= LIMITS.time) {
+    program.nextDate = p.nextDate;
+  }
+  return program;
 }
 
 function validBodyWeight(v: unknown, i: number): BodyWeightEntry {
@@ -304,7 +309,7 @@ export function validateData(input: unknown): AppData {
   const bodyWeights = uniqueBy(arr(o.bodyWeights ?? [], 'Body weights').map(validBodyWeight), (b) => b.id).sort(
     (a, b) => a.date - b.date,
   );
-  return {
+  const data: AppData = {
     schemaVersion: CURRENT_SCHEMA,
     settings: validSettings(o.settings),
     lifts,
@@ -315,4 +320,7 @@ export function validateData(input: unknown): AppData {
     breakPromptHandledFor: o.breakPromptHandledFor == null ? null : str(o.breakPromptHandledFor, 'Break marker', '', 100),
     savedAt: num(o.savedAt, 'Save time', TIME, 0),
   };
+  // Optional: only an explicit boolean is kept; absent (older data) counts as set up.
+  if (typeof o.setupDone === 'boolean') data.setupDone = o.setupDone;
+  return data;
 }

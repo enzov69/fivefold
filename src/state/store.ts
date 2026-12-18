@@ -22,10 +22,11 @@ import {
   unloggedSets,
 } from '../domain/session';
 import { normalizeSetWeights } from '../domain/sets';
+import { beginnerStart } from '../domain/setup';
 import type { AppData, Lift, LiftOutcome, Outcome, Session, SessionLift, Settings, WeightUnit } from '../domain/types';
 import { convert, UNITS } from '../domain/units';
 import { validateData } from '../domain/validate';
-import { DAY_MS, daysBetween } from '../lib/dates';
+import { DAY_MS, daysBetween, startOfDay } from '../lib/dates';
 import { clamp, clampInt, roundNearest, tidy } from '../lib/numbers';
 import { mergeNotice, NOTICES, type Notice, type NoticeLevel } from './notices';
 
@@ -33,6 +34,26 @@ export interface BreakInfo {
   daysOff: number;
   percent: number;
 }
+
+/** One lift's weight before and after a change, for previews. */
+export interface WeightChange {
+  liftId: string;
+  name: string;
+  from: number;
+  to: number;
+}
+
+/** What first-run setup chose. Anything left out keeps the default. */
+export interface SetupChoices {
+  unit?: WeightUnit;
+  barWeight?: number;
+  /** Starting weight per lift id. Without it, lifts start at the light defaults for the chosen bar. */
+  weights?: Readonly<Record<string, number>>;
+  trainingDays?: readonly number[];
+}
+
+/** How far ahead the next workout can be moved. */
+export const MOVE_DAYS_AHEAD = 13;
 
 export interface FinishPreview {
   outcome: LiftOutcome;
@@ -89,7 +110,8 @@ export class Store {
 
   static async open(repository: Repository, now: () => number = Date.now): Promise<Store> {
     const loaded = await repository.load();
-    const store = new Store(repository, loaded.data ?? defaultData(), now);
+    // A new install starts with first-run setup; data from before setup existed never does.
+    const store = new Store(repository, loaded.data ?? { ...defaultData(), setupDone: false }, now);
     if (!(await repository.available())) store.showNotice('info', NOTICES.limitedStorage);
     if (loaded.problem) store.showNotice(loaded.readOnly ? 'error' : 'recovery', loaded.problem);
     if (loaded.readOnly) store.readOnly = loaded.problem ?? 'Your saved data could not be read.';
@@ -229,6 +251,38 @@ export class Store {
     return percent > 0 ? { daysOff, percent } : null;
   }
 
+  /** Distinct lifts in the program, in the order they first appear. */
+  get programLifts(): Lift[] {
+    const seen = new Set<string>();
+    const out: Lift[] = [];
+    for (const w of this.data.program.workouts) {
+      for (const id of w.liftIds) {
+        const lift = this.lift(id);
+        if (lift && !seen.has(id)) {
+          seen.add(id);
+          out.push(lift);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** What a break deload of `percent` would do to each lift in the program. */
+  previewBreakDeload(percent: number): WeightChange[] {
+    const plates = this.data.settings.plates;
+    return this.programLifts.map((l) => ({
+      liftId: l.id,
+      name: l.name,
+      from: l.weight,
+      to: afterBreak(l, percent, plates).weight,
+    }));
+  }
+
+  /** First-run setup shows on a new install until it's finished or skipped, and never once there's history. */
+  get needsSetup(): boolean {
+    return this.data.setupDone === false && this.data.history.length === 0 && this.data.active === null;
+  }
+
   /** Keep the screen on while a workout is under way, even minimised, so the rest timer stays in view. */
   get keepScreenAwake(): boolean {
     return this.data.active !== null && this.data.settings.keepScreenOn;
@@ -277,7 +331,76 @@ export class Store {
     });
   }
 
+  /** Sets several lifts' working weights at once (e.g. adjusting the next workout). */
+  setLiftWeights(weights: Readonly<Record<string, number>>): void {
+    this.mutate((d) => {
+      for (const lift of d.lifts) {
+        const w = weights[lift.id];
+        if (w === undefined || !Number.isFinite(w)) continue;
+        const weight = tidy(clamp(w, LIMITS.weight.min, LIMITS.weight.max));
+        if (weight === lift.weight) continue;
+        lift.weight = weight;
+        for (const e of d.active?.lifts ?? []) {
+          if (e.liftId !== lift.id) continue;
+          e.weight = weight;
+          e.warmupsDone = [];
+        }
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- first-run setup
+
+  /** Applies first-run setup and marks it done. Called with nothing, it just skips setup. */
+  completeSetup(choices: SetupChoices = {}): void {
+    if (choices.unit && choices.unit !== this.unit) this.changeUnit(choices.unit);
+    const unit = this.unit;
+    this.mutate((d) => {
+      const bar = choices.barWeight;
+      if (bar !== undefined && Number.isFinite(bar)) {
+        const barWeight = tidy(clamp(bar, LIMITS.weight.min, LIMITS.weight.max));
+        d.lifts = d.lifts.map((l) => ({ ...l, barWeight, weight: beginnerStart(l, unit, barWeight) }));
+      }
+      if (choices.weights) {
+        d.lifts = d.lifts.map((l) => {
+          const w = choices.weights?.[l.id];
+          if (w === undefined || !Number.isFinite(w)) return l;
+          return { ...l, weight: Math.max(l.barWeight, tidy(clamp(w, LIMITS.weight.min, LIMITS.weight.max))) };
+        });
+      }
+      if (choices.trainingDays) {
+        d.program.trainingDays = [...new Set(choices.trainingDays.filter((x) => isIndex(x, 7)))].sort((a, b) => a - b);
+      }
+      d.setupDone = true;
+    });
+  }
+
+  /** Opens setup again, for someone who hasn't trained yet. */
+  restartSetup(): void {
+    if (this.data.history.length > 0 || this.data.active) return;
+    this.mutate((d) => {
+      d.setupDone = false;
+    });
+  }
+
   // ---------------------------------------------------------------- workout flow
+
+  /** Moves the next workout to another day (today up to two weeks ahead); null goes back to the schedule. */
+  moveNextWorkout(date: number | null): void {
+    const today = startOfDay(new Date(this.now()));
+    if (date === null) {
+      this.mutate((d) => {
+        delete d.program.nextDate;
+      });
+      return;
+    }
+    const day = startOfDay(new Date(date));
+    const ahead = daysBetween(today, day);
+    if (!Number.isFinite(day.getTime()) || ahead < 0 || ahead > MOVE_DAYS_AHEAD) return;
+    this.mutate((d) => {
+      d.program.nextDate = day.getTime();
+    });
+  }
 
   setNextWorkout(index: number): void {
     if (!Number.isInteger(index) || index < 0 || index >= this.data.program.workouts.length) return;
@@ -409,6 +532,8 @@ export class Store {
       d.history.push(session);
       const index = d.program.workouts.findIndex((w) => w.id === session.workoutId);
       if (index >= 0) d.program.nextIndex = (index + 1) % d.program.workouts.length;
+      // A moved workout has now happened; the next one goes back to the training days.
+      delete d.program.nextDate;
       d.active = null;
       finished = session;
     });

@@ -128,9 +128,9 @@ describe('reducedWeight', () => {
 });
 
 describe('breaks', () => {
-  it('suggests deloads by time off, at the 2, 4 and 8 week boundaries', () => {
-    const days = [0, 13, 14, 27, 28, 55, 56, 400];
-    expect(days.map(breakDeloadPercent)).toEqual([0, 0, 10, 10, 20, 20, 30, 30]);
+  it('suggests deloads by time off, at the 1, 2, 4 and 8 week boundaries', () => {
+    const days = [0, 6, 7, 13, 14, 27, 28, 55, 56, 400];
+    expect(days.map(breakDeloadPercent)).toEqual([0, 0, 5, 5, 10, 10, 20, 20, 30, 30]);
   });
   it('lowers weight and resets streaks', () => {
     const lift = afterBreak(aLift({ weight: 100, failStreak: 2, successStreak: 1 }), 10, KG_PLATES);

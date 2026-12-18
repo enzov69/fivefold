@@ -82,9 +82,10 @@ export function applyResult(result: SessionLift, lift: Lift, plates: readonly nu
   return { lift: next, outcome: { kind: 'missed', weight: base, streak: next.failStreak, limit: lift.deloadAfter } };
 }
 
-/** Suggested deload after time off: none under 2 weeks, 10% to 4 weeks, 20% to 8 weeks, then 30%. */
+/** Suggested deload after time off: none under a week, 5% to 2 weeks, 10% to 4 weeks, 20% to 8 weeks, then 30%. */
 export function breakDeloadPercent(daysOff: number): number {
-  if (daysOff < 14) return 0;
+  if (daysOff < 7) return 0;
+  if (daysOff < 14) return 5;
   if (daysOff < 28) return 10;
   if (daysOff < 56) return 20;
   return 30;

@@ -1,6 +1,6 @@
 /** What's coming up: the next workouts in order, their projected weights and dates. */
 
-import { isSameDay, nextWeekdays } from '../lib/dates';
+import { isSameDay, nextWeekdays, startOfDay } from '../lib/dates';
 import { applyResult, wasAttempted } from './progression';
 import type { AppData, Lift, Program, SessionLift, WorkoutTemplate } from './types';
 
@@ -45,12 +45,29 @@ export function project(lifts: readonly Lift[], program: Program, count: number)
   return result;
 }
 
-/** Upcoming workouts with dates on the chosen training days (today counts unless you've already trained). */
+/** The day the next workout was moved to, when that's today or later; null otherwise. */
+export function movedNextDate(program: Program, now: number): Date | null {
+  if (program.nextDate === undefined) return null;
+  const moved = startOfDay(new Date(program.nextDate));
+  return moved.getTime() >= startOfDay(new Date(now)).getTime() ? moved : null;
+}
+
+/**
+ * Upcoming workouts with dates on the chosen training days (today counts unless you've already
+ * trained). When the next workout was moved to another day, it's on that day and the rest
+ * follow on the training days after it.
+ */
 export function upcomingWorkouts(data: AppData, now: number, count: number): Upcoming[] {
   const list = project(data.lifts, data.program, count);
   const today = new Date(now);
-  const trainedToday = data.history.some((s) => isSameDay(new Date(s.startedAt), today));
-  const dates = nextWeekdays(today, data.program.trainingDays, list.length, !trainedToday);
+  const moved = movedNextDate(data.program, now);
+  let dates: Date[];
+  if (moved) {
+    dates = [moved, ...nextWeekdays(moved, data.program.trainingDays, list.length - 1, false)];
+  } else {
+    const trainedToday = data.history.some((s) => isSameDay(new Date(s.startedAt), today));
+    dates = nextWeekdays(today, data.program.trainingDays, list.length, !trainedToday);
+  }
   return list.map((u, i) => ({ ...u, date: dates[i] ?? null }));
 }
 
