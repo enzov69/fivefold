@@ -207,6 +207,11 @@ export class Store {
     return percent > 0 ? { daysOff, percent } : null;
   }
 
+  /** Keep the screen on while a workout is under way, even minimised, so the rest timer stays in view. */
+  get keepScreenAwake(): boolean {
+    return this.data.active !== null && this.data.settings.keepScreenOn;
+  }
+
   get needsExportReminder(): boolean {
     const last = this.data.settings.lastExportAt;
     return (

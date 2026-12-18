@@ -361,6 +361,25 @@ describe('units', () => {
   });
 });
 
+describe('screen', () => {
+  it('stays on for the whole workout, minimised or not', async () => {
+    const { store } = await openStore();
+    expect(store.keepScreenAwake).toBe(false);
+    store.startWorkout();
+    expect(store.keepScreenAwake).toBe(true);
+    store.closeWorkout();
+    expect(store.workoutOpen).toBe(false);
+    expect(store.keepScreenAwake).toBe(true);
+    store.updateSettings({ keepScreenOn: false });
+    expect(store.keepScreenAwake).toBe(false);
+    store.updateSettings({ keepScreenOn: true });
+    store.startWorkout();
+    logAll(store);
+    store.finishWorkout();
+    expect(store.keepScreenAwake).toBe(false);
+  });
+});
+
 describe('saving', () => {
   it('only ever holds data that loads back unchanged', async () => {
     const { store } = await openStore();

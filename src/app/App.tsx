@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { deviceFlag, isIOS, isStandalone } from '../platform/env';
+import { keepScreenOn } from '../platform/wakeLock';
 import type { Store } from '../state/store';
 import { DialogHost } from '../ui/components/Dialog';
 import { Icon, type IconName } from '../ui/components/Icon';
@@ -84,6 +85,8 @@ export function App({ store, updates }: { store: Store; updates: UpdateSignal })
 
   const top = stack.at(-1);
   const { active } = store.data;
+  const screenOn = store.keepScreenAwake;
+  useEffect(() => (screenOn ? keepScreenOn() : undefined), [screenOn]);
   const workoutShowing = store.workoutOpen && (active !== null || store.summary !== null);
   const restPill = active?.rest && !workoutShowing && !showInstall ? active.rest : null;
 

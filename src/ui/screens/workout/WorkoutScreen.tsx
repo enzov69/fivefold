@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { useStore } from '../../../app/context';
 import { previewOutcome } from '../../../content/outcomes';
 import type { Session } from '../../../domain/types';
 import { formatDuration } from '../../../lib/format';
 import { unlockAudio } from '../../../platform/sound';
-import { keepScreenOn } from '../../../platform/wakeLock';
 import { Segmented, type SegmentOption } from '../../components/controls';
 import { useDialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
@@ -42,8 +41,6 @@ function ActiveWorkout({ session }: { session: Session }) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [picking, setPicking] = useState<SetRef | null>(null);
-
-  useEffect(() => (settings.keepScreenOn ? keepScreenOn() : undefined), [settings.keepScreenOn]);
 
   const finish = async () => {
     if (!store.readyToFinish) {
