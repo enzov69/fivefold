@@ -51,6 +51,8 @@ export class Store {
   /** The day's backup while it's being written. */
   private backingUp: Promise<void> = Promise.resolve();
   private dirty = false;
+  /** Set when the saved data couldn't be read: saving now could overwrite it, so nothing is saved. */
+  private readOnly: string | null = null;
   /** The data as last written; the day's backup is a copy of this, taken before the day's first save. */
   private lastSaved: AppData | null;
 
@@ -68,9 +70,10 @@ export class Store {
     const loaded = await repository.load();
     const store = new Store(repository, loaded.data ?? defaultData(), now);
     if (!(await repository.available())) store.showNotice('info', NOTICES.limitedStorage);
-    if (loaded.problem) store.showNotice('recovery', loaded.problem);
+    if (loaded.problem) store.showNotice(loaded.readOnly ? 'error' : 'recovery', loaded.problem);
+    if (loaded.readOnly) store.readOnly = loaded.problem ?? 'Your saved data could not be read.';
     // Write fresh data, or the recovered copy so the problem isn't met again next time.
-    if (!loaded.data || loaded.problem) {
+    else if (!loaded.data || loaded.problem) {
       store.lastSaved = loaded.data;
       store.dirty = true;
       await store.flush();
@@ -127,6 +130,7 @@ export class Store {
   /** Saves now if anything changed. Never rejects: a failure is shown as a notice and retried on the next save. */
   flush(): Promise<void> {
     return this.persist().catch((err: unknown) => {
+      if (this.readOnly) return; // the notice from opening already says so
       this.showNotice('error', NOTICES.saveFailed(err instanceof Error ? err.message : 'unknown error'));
     });
   }
@@ -138,6 +142,7 @@ export class Store {
       this.saveTimer = null;
     }
     if (!this.dirty) return this.saving;
+    if (this.readOnly) return Promise.reject(new Error("your saved data couldn't be read, so it was left untouched"));
     this.dirty = false;
     const snapshot = this.data;
     const previous = this.lastSaved;

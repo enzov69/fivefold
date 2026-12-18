@@ -51,6 +51,11 @@ export interface LoadResult {
   data: AppData | null;
   /** A message for the person when something had to be recovered. */
   problem: string | null;
+  /**
+   * The main copy is there but couldn't be read (not even on a fresh connection), and there's
+   * no second copy. Nothing may be saved this session, or the main copy would be overwritten.
+   */
+  readOnly?: true;
 }
 
 /** Key-value storage with the subset of the Web Storage API used here (tests pass a fake). */
@@ -58,6 +63,7 @@ export type KeyValueStore = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 
 export class Repository {
   private dbPromise: Promise<IDBDatabase | null> | null = null;
+  private connection: IDBDatabase | null = null;
   private lastStamp = 0;
 
   constructor(
@@ -71,8 +77,41 @@ export class Repository {
       if (!db.objectStoreNames.contains(STORAGE_KEYS.backupStore)) {
         db.createObjectStore(STORAGE_KEYS.backupStore, { keyPath: 'key' });
       }
+    }).then((db) => {
+      this.connection = db;
+      // iOS can close the connection behind the app's back (for example after it was suspended).
+      if (db) db.onclose = () => this.forget(db);
+      return db;
     });
     return this.dbPromise;
+  }
+
+  /** Drops a connection that stopped working, so the next use opens a fresh one. */
+  private forget(db: IDBDatabase): void {
+    // Another call may already have replaced it with a fresh connection; keep that one.
+    if (this.connection === db) {
+      this.connection = null;
+      this.dbPromise = null;
+    }
+    try {
+      db.close();
+    } catch {
+      // Already closed.
+    }
+  }
+
+  /** Runs `use` on the database, once more on a fresh connection if the first attempt fails. Null when there's no database. */
+  private async withRetry<T>(use: (db: IDBDatabase) => Promise<T>): Promise<{ value: T } | null> {
+    const db = await this.db();
+    if (!db) return null;
+    try {
+      return { value: await use(db) };
+    } catch {
+      this.forget(db);
+      const fresh = await this.db();
+      if (!fresh) return null;
+      return { value: await use(fresh) };
+    }
   }
 
   /** True when the main database is available (it isn't in some private-browsing modes). */
@@ -94,37 +133,46 @@ export class Repository {
     } catch {
       // Full or unavailable; the database copy still counts.
     }
-    const db = await this.db();
-    if (!db) {
-      if (!mirrorOk) throw new Error('This browser is not letting Fivefold store data.');
-      return;
+    let written: unknown;
+    try {
+      written = await this.withRetry((db) => {
+        const tx = db.transaction(STORAGE_KEYS.mainStore, 'readwrite');
+        tx.objectStore(STORAGE_KEYS.mainStore).put(data, STORAGE_KEYS.dataKey);
+        return completion(tx);
+      });
+    } catch (err) {
+      if (mirrorOk) return; // the second copy has it, and loading picks the newer copy
+      throw err;
     }
-    const tx = db.transaction(STORAGE_KEYS.mainStore, 'readwrite');
-    tx.objectStore(STORAGE_KEYS.mainStore).put(data, STORAGE_KEYS.dataKey);
-    await completion(tx);
+    if (!written && !mirrorOk) throw new Error('This browser is not letting Fivefold store data.');
   }
 
   // ---------------------------------------------------------------- load
 
   async load(): Promise<LoadResult> {
-    const db = await this.db();
     let primary: AppData | null = null;
+    /** Read but not valid, and kept aside: safe to replace. */
     let primaryDamaged = false;
-    if (db) {
+    /** Couldn't be read at all: it may be perfectly fine, so it must not be replaced. */
+    let primaryUnreadable = false;
+    let raw: unknown;
+    try {
+      raw = (
+        await this.withRetry((db) =>
+          request<unknown>(
+            db.transaction(STORAGE_KEYS.mainStore, 'readonly').objectStore(STORAGE_KEYS.mainStore).get(STORAGE_KEYS.dataKey),
+          ),
+        )
+      )?.value;
+    } catch {
+      primaryUnreadable = true;
+    }
+    if (raw !== undefined && raw !== null) {
       try {
-        const raw: unknown = await request(
-          db.transaction(STORAGE_KEYS.mainStore, 'readonly').objectStore(STORAGE_KEYS.mainStore).get(STORAGE_KEYS.dataKey),
-        );
-        if (raw !== undefined && raw !== null) {
-          try {
-            primary = validateData(raw);
-          } catch {
-            primaryDamaged = true;
-            await this.keepAside(raw);
-          }
-        }
+        primary = validateData(raw);
       } catch {
         primaryDamaged = true;
+        await this.keepAside(raw);
       }
     }
 
@@ -137,10 +185,24 @@ export class Repository {
     if (mirror.data) {
       return this.loaded(
         mirror.data,
-        primaryDamaged
+        primaryDamaged || primaryUnreadable
           ? 'Your main data copy could not be read, so Fivefold used its second copy. Nothing should be missing.'
           : null,
       );
+    }
+    if (primaryUnreadable) {
+      // Never write an older backup over a main copy that may only be out of reach for now.
+      const newest = (await this.listBackups().catch(() => []))[0];
+      const data = newest ? await this.readBackup(newest.key).catch(() => null) : null;
+      return {
+        data,
+        problem:
+          "Fivefold couldn't open your saved data just now. Nothing has been changed, but changes you make won't be saved: close Fivefold fully and open it again." +
+          (data && newest
+            ? ` Meanwhile you're seeing the automatic backup from ${new Date(newest.savedAt).toLocaleDateString()}.`
+            : ''),
+        readOnly: true,
+      };
     }
     if (primaryDamaged || mirror.damaged) {
       for (const b of await this.listBackups()) {
