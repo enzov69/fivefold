@@ -1,0 +1,280 @@
+/* First-run setup, planning the next workout, and the welcome-back preview. */
+
+/* ---------- first-run setup ---------- */
+.setup-bar {
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) auto minmax(72px, 1fr);
+  align-items: center;
+  min-height: 52px;
+  padding: calc(var(--safe-top) + 4px) 12px 4px;
+}
+.setup-side {
+  display: flex;
+  align-items: center;
+}
+.setup-side.end {
+  justify-content: flex-end;
+}
+.setup-dots {
+  display: flex;
+  gap: 6px;
+}
+.setup-dots .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--raised-strong);
+  transition:
+    width 0.2s ease,
+    background 0.2s ease;
+}
+.setup-dots .dot.done {
+  background: var(--accent);
+  opacity: 0.5;
+}
+.setup-dots .dot.on {
+  width: 20px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.screen.modal .setup-body {
+  padding-top: 4px;
+  padding-bottom: 24px;
+  animation: setup-in 0.22s ease-out;
+}
+@keyframes setup-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen.modal .setup-body {
+    animation: none;
+  }
+}
+.setup-lead {
+  margin: -4px 0 8px;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--text-soft);
+}
+.row.choice {
+  min-height: 58px;
+}
+.row.choice svg {
+  color: var(--accent);
+}
+.setup-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+.setup-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 18px 16px;
+  border-radius: var(--radius);
+  border: 2px solid transparent;
+  background: var(--card);
+  text-align: left;
+}
+.setup-option strong {
+  font-size: 18px;
+}
+.setup-option span {
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+.setup-option[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.setup-option:active {
+  background: var(--raised);
+}
+.setup-lift {
+  gap: 8px;
+}
+.setup-lift-name {
+  min-width: 0;
+}
+.setup-start {
+  font-variant-numeric: tabular-nums;
+}
+.setup-start.typed {
+  color: var(--accent);
+}
+.field.editable.setup-input {
+  width: 72px;
+  min-height: 40px;
+  text-align: center;
+  font-size: 17px;
+}
+.field.editable.setup-input.reps {
+  width: 48px;
+}
+.setup-input::placeholder {
+  color: var(--muted);
+}
+.setup-weight {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.setup-weight small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.setup-days {
+  margin-top: 20px;
+}
+
+/* ---------- planning the next workout ---------- */
+.moved-tag {
+  color: var(--accent);
+}
+.plan-actions {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 12px;
+}
+.plan-action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 8px;
+  border-radius: var(--radius-small);
+  background: var(--raised);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.plan-sheet {
+  max-height: calc(100dvh - var(--safe-top) - 24px);
+  overflow-y: auto;
+}
+.plan-weights {
+  background: var(--card);
+  margin-bottom: 14px;
+}
+.plan-weight {
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+}
+.plan-weight .round-btn {
+  width: var(--tap);
+  height: var(--tap);
+  font-size: 24px;
+  flex: 0 0 auto;
+}
+.plan-weight .round-btn:disabled {
+  opacity: 0.3;
+}
+.field.editable.plan-input {
+  width: 72px;
+  min-height: 40px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+}
+.move-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.move-weekday {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.move-day {
+  position: relative;
+  width: 100%;
+  max-width: 46px;
+  aspect-ratio: 1;
+  justify-self: center;
+  border-radius: 50%;
+  background: var(--raised);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.move-day.training::after,
+.move-dot {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.move-day.training::after {
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  transform: translateX(-50%);
+}
+.move-day[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.move-day[aria-pressed="true"]::after {
+  background: var(--accent-ink);
+}
+.move-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+
+/* ---------- welcome back preview ---------- */
+.break-preview {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--line);
+}
+.break-preview li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.break-change s {
+  text-decoration-thickness: 1px;
+}
+
+/* Column labels above the recent-lift inputs, lined up with the fields. */
+.setup-columns {
+  display: flex;
+  gap: 8px;
+  padding: 0 14px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+}
+.setup-col {
+  width: 72px;
+  text-align: center;
+}
+.setup-col.reps {
+  width: 48px;
+  /* Room for the × between the two fields. */
+  margin-left: calc(8px + 0.6em);
+}
