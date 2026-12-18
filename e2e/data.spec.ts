@@ -68,11 +68,12 @@ test('works offline after the first visit', async ({ app, page, context }) => {
   await context.setOffline(false);
 });
 
-test('the app makes no requests to other sites', async ({ app, page }) => {
+test('the app makes no requests to other sites', async ({ app, page, baseURL }) => {
   const foreign: string[] = [];
   page.on('request', (r) => {
     const url = r.url();
-    if (!url.startsWith('http://localhost:4173/') && !url.startsWith('data:') && !url.startsWith('blob:')) foreign.push(url);
+    if (!url.startsWith(baseURL ?? 'http://localhost:4173/') && !url.startsWith('data:') && !url.startsWith('blob:'))
+      foreign.push(url);
   });
   await app.open({ seed: withHistory(3) });
   await app.startWorkout('B');
