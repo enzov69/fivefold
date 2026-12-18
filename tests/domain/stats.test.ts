@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { bestOneRepMax, heaviestFullSet, liftChange, personalRecords, summarizeWorkout } from '../../src/domain/stats';
+import {
+  bestOneRepMax,
+  heaviestFullSet,
+  liftChange,
+  metricSeries,
+  movingAverage,
+  personalRecords,
+  summarizeWorkout,
+  workoutResult,
+} from '../../src/domain/stats';
 import type { Session } from '../../src/domain/types';
 import { anEntry, aSession, DAY, NOW } from '../helpers/builders';
 
@@ -78,5 +87,49 @@ describe('workout summary', () => {
     expect(o({ kind: 'missed', weight: 60, streak: 1, limit: 3 })?.direction).toBe('same');
     expect(o({ kind: 'deloaded', from: 60, to: 52.5, after: 3, deloads: 1, increment: 2.5, step: 2.5 })?.direction).toBe('down');
     expect(o({ kind: 'note', text: 'old' })).toBeNull();
+  });
+});
+
+describe('progress metrics', () => {
+  const dated = (sessionId: string, days: number, entry: Session['lifts'][number]) => ({
+    date: NOW - days * DAY,
+    sessionId,
+    entry,
+  });
+
+  it('chart each metric per workout, using each set’s own weight', () => {
+    const entries = [
+      dated('a', 4, anEntry([5, 5, 5, 5, 5])),
+      dated('b', 2, anEntry([5, 5, 5, 5, 3], { weight: 62.5, setWeights: [null, null, null, null, 50] })),
+    ];
+    expect(metricSeries(entries, 'weight').map((p) => p.v)).toEqual([60, 62.5]);
+    expect(metricSeries(entries, 'oneRepMax').map((p) => p.v)).toEqual([70, expect.closeTo(72.917, 2)]);
+    // 4 × 5 × 62.5 + 3 × 50 = 1400
+    expect(metricSeries(entries, 'volume').map((p) => p.v)).toEqual([1500, 1400]);
+    expect(metricSeries(entries, 'reps').map((p) => p.v)).toEqual([25, 23]);
+  });
+
+  it('count a lift done twice in one workout together', () => {
+    const entries = [dated('a', 1, anEntry([5, 5, 5])), dated('a', 1, anEntry([5, 5], { weight: 40, id: 'e2' }))];
+    expect(metricSeries(entries, 'weight')).toEqual([{ t: NOW - DAY, v: 60 }]);
+    expect(metricSeries(entries, 'volume')[0]?.v).toBe(1300);
+    expect(metricSeries(entries, 'reps')[0]?.v).toBe(25);
+  });
+
+  it('average over a trailing 7-day window', () => {
+    const points = [
+      { t: NOW - 10 * DAY, v: 80 },
+      { t: NOW - 6 * DAY, v: 82 },
+      { t: NOW - 3 * DAY, v: 81 },
+      { t: NOW, v: 79 },
+    ];
+    expect(movingAverage(points).map((p) => p.v)).toEqual([80, 81, 81.5, expect.closeTo(80.667, 2)]);
+    expect(movingAverage([])).toEqual([]);
+  });
+
+  it('mark a workout as a success only when every attempted lift made its reps', () => {
+    expect(workoutResult(aSession({ lifts: [anEntry([5, 5, 5, 5, 5]), anEntry([null, null])] }))).toBe('success');
+    expect(workoutResult(aSession({ lifts: [anEntry([5, 5, 5, 5, 4])] }))).toBe('missed');
+    expect(workoutResult(aSession({ lifts: [anEntry([null])] }))).toBe('empty');
   });
 });

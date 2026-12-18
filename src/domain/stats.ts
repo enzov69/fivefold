@@ -1,5 +1,5 @@
 import { EPSILON, tidy } from '../lib/numbers';
-import { loggedSets, wasAttempted } from './progression';
+import { isSuccess, loggedSets, totalReps, wasAttempted } from './progression';
 import { entryVolume, setWeightOf } from './sets';
 import type { LiftOutcome, Session, SessionLift } from './types';
 
@@ -149,4 +149,82 @@ export function summarizeWorkout(session: Session, history: readonly Session[]):
     changes,
     records: personalRecords(index >= 0 ? history.slice(0, index + 1) : [...history, session]).get(session.id) ?? [],
   };
+}
+
+// ---------------------------------------------------------------- progress metrics
+
+/** What a lift's progress chart shows. */
+export type Metric = 'weight' | 'oneRepMax' | 'volume' | 'reps';
+export const METRICS: readonly Metric[] = ['weight', 'oneRepMax', 'volume', 'reps'];
+
+/** A value at a moment, for charts. */
+export interface TimePoint {
+  t: number;
+  v: number;
+}
+
+/** One logged entry of a lift, as `liftEntries` returns them. */
+interface DatedEntry {
+  date: number;
+  sessionId: string;
+  entry: SessionLift;
+}
+
+/**
+ * A lift's metric per workout, oldest first. Several entries of one lift in a workout count
+ * together: the heaviest work weight and best 1RM estimate, the summed volume and reps.
+ * Volume and the 1RM estimate use each set's own weight.
+ */
+export function metricSeries(entries: readonly DatedEntry[], metric: Metric): TimePoint[] {
+  const out: TimePoint[] = [];
+  let lastSession: string | null = null;
+  for (const { date, sessionId, entry } of entries) {
+    const v = metricValue(entry, metric);
+    const prev = out.at(-1);
+    if (prev && lastSession === sessionId) {
+      prev.v = metric === 'volume' || metric === 'reps' ? tidy(prev.v + v) : Math.max(prev.v, v);
+    } else {
+      out.push({ t: date, v });
+    }
+    lastSession = sessionId;
+  }
+  return out;
+}
+
+export function metricValue(entry: SessionLift, metric: Metric): number {
+  switch (metric) {
+    case 'weight':
+      return entry.weight;
+    case 'oneRepMax':
+      return bestOneRepMax(entry);
+    case 'volume':
+      return entryVolume(entry);
+    case 'reps':
+      return totalReps(entry);
+  }
+}
+
+/**
+ * Trailing moving average over `days` days: each point becomes the mean of every point in
+ * the window that ends at it (so the first point is itself).
+ */
+export function movingAverage(points: readonly TimePoint[], days = 7): TimePoint[] {
+  const span = days * 86_400_000;
+  let start = 0;
+  let sum = 0;
+  return points.map((p, i) => {
+    sum += p.v;
+    while (start < i && (points[start]?.t ?? 0) <= p.t - span) {
+      sum -= points[start]?.v ?? 0;
+      start++;
+    }
+    return { t: p.t, v: tidy(sum / (i - start + 1)) };
+  });
+}
+
+/** How a workout went, for calendar marks: every attempted lift succeeded, or something was missed. */
+export function workoutResult(session: Session): 'success' | 'missed' | 'empty' {
+  const attempted = session.lifts.filter(wasAttempted);
+  if (attempted.length === 0) return 'empty';
+  return attempted.every(isSuccess) ? 'success' : 'missed';
 }
