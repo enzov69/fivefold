@@ -48,6 +48,8 @@ export class Store {
   private readonly listeners = new Set<Listener>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> = Promise.resolve();
+  /** The day's backup while it's being written. */
+  private backingUp: Promise<void> = Promise.resolve();
   private dirty = false;
   /** The data as last written; the day's backup is a copy of this, taken before the day's first save. */
   private lastSaved: AppData | null;
@@ -139,19 +141,23 @@ export class Store {
     this.dirty = false;
     const snapshot = this.data;
     const previous = this.lastSaved;
-    const run = this.saving.then(async () => {
-      // A failed backup must not be reported as a failed save.
-      if (previous) await this.repository.makeDailyBackup(previous, this.now()).catch(() => undefined);
-      try {
-        await this.repository.save(snapshot);
-      } catch (err) {
+    // Save straight away: the second copy is written before this returns, so hiding the app
+    // saves at once. The database keeps writes in the order they were started.
+    const run = this.repository.save(snapshot).then(
+      () => {
+        this.lastSaved = snapshot;
+      },
+      (err: unknown) => {
         this.dirty = true;
         throw err;
-      }
-      this.lastSaved = snapshot;
-    });
-    // Later saves queue behind this one whether or not it succeeds.
-    this.saving = run.catch(() => undefined);
+      },
+    );
+    // The day's backup runs alongside; a slow or failed backup never holds up or fails a save.
+    if (previous) {
+      const now = this.now();
+      this.backingUp = this.backingUp.then(() => this.repository.makeDailyBackup(previous, now)).catch(() => undefined);
+    }
+    this.saving = Promise.allSettled([this.saving, run]).then(() => undefined);
     return run;
   }
 
@@ -585,7 +591,8 @@ export class Store {
 
   // ---------------------------------------------------------------- backups and restore
 
-  listBackups(): Promise<BackupInfo[]> {
+  async listBackups(): Promise<BackupInfo[]> {
+    await this.backingUp;
     return this.repository.listBackups();
   }
 

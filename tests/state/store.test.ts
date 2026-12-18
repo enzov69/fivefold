@@ -394,6 +394,29 @@ describe('saving', () => {
     expect(copy?.program.name).not.toBe('Changed');
   });
 
+  it('writes the second copy as soon as it is asked to save (the app being hidden)', async () => {
+    const { store, env } = await openStore();
+    await store.flush();
+    store.startWorkout();
+    store.tapSet(0, 0);
+    void store.flush(); // what hiding the app does; there may be no later chance to finish
+    const mirror = JSON.parse(env.local.getItem(STORAGE_KEYS.mirror) ?? 'null') as AppData;
+    expect(mirror.active?.lifts[0]?.sets[0]).toBe(5);
+    await store.flush();
+  });
+
+  it('keeps saving while a daily backup hangs', async () => {
+    const { store, env } = await openStore();
+    env.repository.makeDailyBackup = () => new Promise<void>(() => undefined);
+    env.clock.now += DAY;
+    store.setProgramName('First');
+    await store.flush();
+    store.setProgramName('Second');
+    await store.flush();
+    const reloaded = await new Repository(env.idb, new MemoryStorage()).load();
+    expect(reloaded.data?.program.name).toBe('Second');
+  });
+
   it('writes the recovered copy back, so recovery happens once', async () => {
     const env = testEnv();
     await env.repository.save(sampleData());
