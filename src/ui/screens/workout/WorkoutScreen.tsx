@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useStore } from '../../../app/context';
 import { previewOutcome } from '../../../content/outcomes';
+import { setWeightOf } from '../../../domain/sets';
 import type { Session } from '../../../domain/types';
 import { formatDuration } from '../../../lib/format';
 import { unlockAudio } from '../../../platform/sound';
@@ -137,6 +138,13 @@ function ActiveWorkout({ session }: { session: Session }) {
           title={`${pickedEntry.name}, set ${picking.set + 1}`}
           target={pickedEntry.targetReps}
           current={pickedEntry.sets[picking.set] ?? null}
+          weight={{
+            weight: setWeightOf(pickedEntry, picking.set),
+            workWeight: pickedEntry.weight,
+            step: store.loadingStep,
+            unit: store.unit,
+            onChange: (w) => store.setSetWeight(picking.entry, picking.set, w),
+          }}
           onPick={(reps) => {
             store.setReps(picking.entry, picking.set, reps);
             setPicking(null);

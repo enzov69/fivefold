@@ -3,8 +3,9 @@ import { useNav, useStore } from '../../../app/context';
 import { describeOutcome } from '../../../content/outcomes';
 import { LIMITS } from '../../../domain/limits';
 import { nextReps } from '../../../domain/progression';
+import { atWorkWeight, hasSetWeights, setWeightOf } from '../../../domain/sets';
 import type { Session } from '../../../domain/types';
-import { formatDuration, mediumDateTime, shortDay } from '../../../lib/format';
+import { displayNumber, formatDuration, formatWeight, mediumDateTime, shortDay } from '../../../lib/format';
 import { NumberField } from '../../components/controls';
 import { useDialog } from '../../components/Dialog';
 import { ActionRow, Empty, Footnote, SectionTitle, SubScreen } from '../../components/layout';
@@ -69,23 +70,35 @@ export function SessionScreen({ id }: { id: string }) {
               }
             />
           </div>
-          <div class="set-row">
-            {l.sets.map((r, i) => (
-              <SetButton
-                key={i}
-                small
-                emptyText="dash"
-                reps={r}
-                target={l.targetReps}
-                label={`${l.name} set ${i + 1} of ${l.sets.length}`}
-                onTap={() =>
-                  edit((c) => {
-                    const entry = c.lifts[e];
-                    if (entry) entry.sets[i] = nextReps(r, l.targetReps);
-                  })
-                }
-              />
-            ))}
+          <div class={hasSetWeights(l) ? 'set-row with-set-weights' : 'set-row'}>
+            {l.sets.map((r, i) => {
+              const own = !atWorkWeight(l, i);
+              const button = (
+                <SetButton
+                  key={i}
+                  small
+                  emptyText="dash"
+                  reps={r}
+                  target={l.targetReps}
+                  label={`${l.name} set ${i + 1} of ${l.sets.length}${own ? ` at ${formatWeight(setWeightOf(l, i), store.unit)}` : ''}`}
+                  onTap={() =>
+                    edit((c) => {
+                      const entry = c.lifts[e];
+                      if (entry) entry.sets[i] = nextReps(r, l.targetReps);
+                    })
+                  }
+                />
+              );
+              if (!hasSetWeights(l)) return button;
+              return (
+                <span class="set-cell" key={i}>
+                  {button}
+                  <span class="set-weight-label num" aria-hidden="true">
+                    {own ? displayNumber(setWeightOf(l, i)) : ''}
+                  </span>
+                </span>
+              );
+            })}
           </div>
         </section>
       ))}

@@ -1,0 +1,179 @@
+/* Extra reps, per-set weights, the finish summary and record markers. */
+
+/* ---------- reps sheet ---------- */
+.reps-extra {
+  margin-top: -6px;
+}
+.set-btn.extra {
+  border-style: dashed;
+  border-color: var(--accent-ink);
+}
+.set-weight-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: var(--card);
+}
+.set-weight-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.set-weight-row .round-btn {
+  font-size: 26px;
+  font-weight: 600;
+}
+.set-weight-row .round-btn:disabled {
+  opacity: 0.4;
+}
+.set-weight-value {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 110px;
+}
+.set-weight-value strong {
+  font-size: 22px;
+}
+
+/* ---------- sets with their own weight ---------- */
+.set-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.set-weight-label {
+  min-height: 14px;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--text-dim);
+}
+
+/* ---------- finish summary ---------- */
+.summary-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  margin-bottom: 18px;
+}
+.summary-hero .large-title {
+  margin: 6px 0 0;
+}
+.summary-number {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.summary-hero p {
+  margin: 0;
+}
+.summary-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.summary-stats div {
+  padding: 10px 6px;
+  border-radius: var(--radius-small);
+  background: var(--card);
+  text-align: center;
+}
+.summary-stats dt {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.summary-stats dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.summary-lifts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.summary-lift {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.summary-lift p {
+  margin: 4px 0 0;
+}
+.summary-lift-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.summary-lift-head .name {
+  font-weight: 600;
+}
+.summary-lift-weights {
+  font-size: 20px;
+  font-weight: 700;
+}
+.change-chip {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--raised);
+  color: var(--text-soft);
+}
+.change-chip.up {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+.change-chip.down {
+  background: var(--miss-wash);
+  color: var(--miss);
+}
+.summary-records {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--accent-wash);
+}
+.summary-records h2 {
+  margin: 0 0 6px;
+}
+.summary-records ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.summary-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.summary-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.summary-actions p {
+  margin: 0;
+}
+
+/* ---------- personal record star ---------- */
+.pr-star {
+  margin-left: 4px;
+  color: #ffd60a;
+}
