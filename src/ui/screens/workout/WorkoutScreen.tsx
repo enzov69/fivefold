@@ -11,6 +11,8 @@ import { ActionRow, TopBar } from '../../components/layout';
 import { useEscape } from '../../hooks/useEscape';
 import { useTicker } from '../../hooks/useTicker';
 import { LiftDetailScreen } from '../lift/LiftDetailScreen';
+import { type ExerciseAction, ExerciseMenu } from './ExerciseMenu';
+import { ExercisePicker, type PickerMode } from './ExercisePicker';
 import { NoteSheet } from './NoteSheet';
 import { RepsSheet } from './RepsSheet';
 import { RestBar, RestPill } from './RestBar';
@@ -49,12 +51,18 @@ function ActiveWorkout({ session }: { session: Session }) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [picking, setPicking] = useState<SetRef | null>(null);
+  const [menuFor, setMenuFor] = useState<number | null>(null);
+  const [chooser, setChooser] = useState<PickerMode | null>(null);
 
   const finish = async () => {
     if (!store.readyToFinish) {
       const lines = store
         .previewFinish()
-        .map((p) => previewOutcome(p.outcome, p.unlogged, store.unit))
+        .map((p) =>
+          session.lifts.some((e) => e.liftId === p.outcome.liftId && e.skipped)
+            ? `${p.outcome.name}: skipped today, so it stays at its weight.`
+            : previewOutcome(p.outcome, p.unlogged, store.unit),
+        )
         .join('\n');
       const ok = await dialog.confirm({
         title: 'Finish workout?',
@@ -77,10 +85,21 @@ function ActiveWorkout({ session }: { session: Session }) {
     if (ok) store.discardWorkout();
   };
 
+  const menuEntry = menuFor !== null ? session.lifts[menuFor] : undefined;
+  const onMenuPick = (action: ExerciseAction) => {
+    const index = menuFor;
+    setMenuFor(null);
+    if (index === null || !menuEntry) return;
+    if (action === 'replace') setChooser({ kind: 'replace', entry: index });
+    else if (action === 'skip') store.skipLift(index, true);
+    else if (action === 'unskip') store.skipLift(index, false);
+    else setDetailId(menuEntry.liftId);
+  };
+
   const pickedEntry = picking ? session.lifts[picking.entry] : undefined;
-  const covered = detailId !== null || noteOpen || picking !== null;
-  // The reps sheet and the exercise screen close with Escape too (the note sheet handles its own).
-  useEscape(picking ? () => setPicking(null) : detailId ? () => setDetailId(null) : null);
+  const covered = detailId !== null || noteOpen || picking !== null || menuEntry !== undefined || chooser !== null;
+  // The reps sheet, the exercise picker and the exercise screen close with Escape too (the note sheet and menu handle their own).
+  useEscape(picking ? () => setPicking(null) : chooser ? () => setChooser(null) : detailId ? () => setDetailId(null) : null);
 
   return (
     <>
@@ -99,7 +118,13 @@ function ActiveWorkout({ session }: { session: Session }) {
           {mode === 'warmup' && settings.warmupsEnabled ? (
             <Warmups session={session} />
           ) : (
-            <WorkSets session={session} onOpenLift={setDetailId} onPickReps={setPicking} />
+            <WorkSets
+              session={session}
+              onOpenLift={setDetailId}
+              onPickReps={setPicking}
+              onMenu={setMenuFor}
+              onAdd={() => setChooser({ kind: 'add' })}
+            />
           )}
           <div class="list spaced-top">
             <ActionRow danger label="Discard workout" onClick={discard} />
@@ -131,6 +156,12 @@ function ActiveWorkout({ session }: { session: Session }) {
           {session.rest && <RestPill rest={session.rest} onOpen={() => setDetailId(null)} />}
         </div>
       )}
+      {chooser && (
+        <div class="screen modal layer-workout-detail">
+          <ExercisePicker mode={chooser} onClose={() => setChooser(null)} />
+        </div>
+      )}
+      {menuEntry && <ExerciseMenu entry={menuEntry} unit={store.unit} onPick={onMenuPick} onClose={() => setMenuFor(null)} />}
       {noteOpen && (
         <NoteSheet initial={session.note} onChange={(text) => store.setNote(text)} onClose={() => setNoteOpen(false)} />
       )}

@@ -16,6 +16,10 @@ const PATHS = {
   arrowDown: 'M12 5v14M6 13l6 6 6-6',
   share: 'M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1',
   timer: 'M12 8v5l2.5 1.5M9 2h6M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z',
+  more: 'M5.5 12h.01M12 12h.01M18.5 12h.01',
+  swap: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
+  skip: 'M5 5l10 7-10 7zM19 5v14',
+  undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
 } as const;
 
 export type IconName = keyof typeof PATHS;
