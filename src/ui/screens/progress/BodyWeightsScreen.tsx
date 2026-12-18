@@ -11,7 +11,9 @@ export function BodyWeightsScreen() {
   return (
     <SubScreen title="Body weight">
       {entries.length === 0 ? (
-        <Empty>No entries yet.</Empty>
+        <Empty icon="chart" title="No entries">
+          Log your body weight from the Progress tab.
+        </Empty>
       ) : (
         <div class="list">
           {entries.map((b) => (

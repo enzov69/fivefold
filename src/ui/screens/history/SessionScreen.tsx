@@ -4,11 +4,11 @@ import { describeOutcome } from '../../../content/outcomes';
 import { LIMITS } from '../../../domain/limits';
 import { nextReps } from '../../../domain/progression';
 import type { Session } from '../../../domain/types';
-import { formatDuration, mediumDateTime, shortDay } from '../../../lib/format';
+import { formatDuration, mediumDateTime } from '../../../lib/format';
 import { NumberField } from '../../components/controls';
 import { useDialog } from '../../components/Dialog';
 import { ActionRow, Empty, Footnote, SectionTitle, SubScreen } from '../../components/layout';
-import { SetButton } from '../../components/SetButton';
+import { SetButton, SetRow } from '../../components/SetButton';
 
 /** A finished workout, editable to fix mistakes in the log. */
 export function SessionScreen({ id }: { id: string }) {
@@ -46,11 +46,10 @@ export function SessionScreen({ id }: { id: string }) {
   };
 
   return (
-    <SubScreen title={`${session.workoutName} · ${shortDay(session.startedAt)}`}>
-      <p class="muted small">
-        {mediumDateTime(session.startedAt)}
-        {session.finishedAt ? ` · ${formatDuration(session.finishedAt - session.startedAt)}` : ''}
-      </p>
+    <SubScreen
+      title={session.workoutName}
+      subtitle={`${mediumDateTime(session.startedAt)}${session.finishedAt ? ` · ${formatDuration(session.finishedAt - session.startedAt)}` : ''}`}
+    >
       {session.lifts.map((l, e) => (
         <section class="exercise" key={l.id} aria-label={l.name}>
           <div class="exercise-head static">
@@ -69,11 +68,10 @@ export function SessionScreen({ id }: { id: string }) {
               }
             />
           </div>
-          <div class="set-row">
+          <SetRow count={l.sets.length}>
             {l.sets.map((r, i) => (
               <SetButton
                 key={i}
-                small
                 emptyText="dash"
                 reps={r}
                 target={l.targetReps}
@@ -86,7 +84,7 @@ export function SessionScreen({ id }: { id: string }) {
                 }
               />
             ))}
-          </div>
+          </SetRow>
         </section>
       ))}
       <Footnote>

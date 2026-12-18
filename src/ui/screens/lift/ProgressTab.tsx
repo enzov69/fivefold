@@ -4,9 +4,8 @@ import { bestSetReps, isSuccess } from '../../../domain/progression';
 import { estimatedOneRepMax } from '../../../domain/stats';
 import type { Lift } from '../../../domain/types';
 import { DEFAULT_RANGE, type Range, rangeStart } from '../../../lib/dates';
-import { formatWeight } from '../../../lib/format';
 import { LineChart } from '../../components/LineChart';
-import { Card, Empty, Footnote, InfoRow } from '../../components/layout';
+import { Card, Footnote, Stat, Stats, StatWeight } from '../../components/layout';
 import { RangePicker } from '../../components/RangePicker';
 
 export function ProgressTab({ lift }: { lift: Lift }) {
@@ -23,20 +22,35 @@ export function ProgressTab({ lift }: { lift: Lift }) {
 
   return (
     <>
-      <RangePicker value={range} onChange={setRange} />
-      {!first || !last ? (
-        <Empty>No workouts with {lift.name} in this range yet.</Empty>
-      ) : (
+      <Card>
+        <div class="chart-head">
+          <h2 class="card-heading grow">Work weight</h2>
+          <RangePicker compact value={range} onChange={setRange} />
+        </div>
+        {first && last ? (
+          <LineChart points={points} unit={unit} title={`${lift.name} work weight`} />
+        ) : (
+          <p class="muted small chart-empty">No workouts with {lift.name} in this range yet.</p>
+        )}
+      </Card>
+      {first && last && (
         <>
-          <Card>
-            <LineChart points={points} unit={unit} title={`${lift.name} work weight`} />
-          </Card>
-          <div class="list">
-            <InfoRow label="Workouts" value={entries.length} />
-            <InfoRow label="All reps completed" value={`${successes} of ${entries.length}`} />
-            <InfoRow label="Weight change" value={formatWeight(last.v - first.v, unit)} />
-            {best > 0 && <InfoRow label="Estimated 1-rep max" value={formatWeight(Math.round(best * 10) / 10, unit)} />}
-          </div>
+          <Stats>
+            <Stat label="Workouts" value={entries.length} />
+            <Stat
+              label="All reps completed"
+              value={
+                <>
+                  {successes}
+                  <small>of {entries.length}</small>
+                </>
+              }
+            />
+            <Stat label="Weight change" value={<StatWeight value={last.v - first.v} unit={unit} signed />} />
+            {best > 0 && (
+              <Stat label="Estimated 1-rep max" value={<StatWeight value={Math.round(best * 10) / 10} unit={unit} />} />
+            )}
+          </Stats>
           <Footnote>
             The 1-rep max is an estimate from your best set (Epley formula). It's a guide, not a target to test.
           </Footnote>

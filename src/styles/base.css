@@ -88,6 +88,9 @@ p {
 .spaced-top {
   margin-top: 20px;
 }
+.section-gap {
+  margin-top: 32px;
+}
 .note {
   margin: 10px 0 0;
 }

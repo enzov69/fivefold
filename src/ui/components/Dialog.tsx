@@ -6,6 +6,7 @@
 import { type ComponentChildren, createContext } from 'preact';
 import { useContext, useMemo, useState } from 'preact/hooks';
 import { parseNumber } from '../../lib/numbers';
+import { useEscape } from '../hooks/useEscape';
 
 export interface DialogOptions {
   title: string;
@@ -95,14 +96,12 @@ function Frame({
   onCancel: () => void;
   children: ComponentChildren;
 }) {
+  useEscape(cancellable ? onCancel : null);
   return (
     <div
       class="backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget && cancellable) onCancel();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && cancellable) onCancel();
       }}
     >
       <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title">

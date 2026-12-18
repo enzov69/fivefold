@@ -1,4 +1,4 @@
-import { axisDate } from '../../lib/format';
+import { axisDate, mediumDate } from '../../lib/format';
 import { clean } from '../../lib/numbers';
 import { niceTicks } from '../../lib/ticks';
 
@@ -27,6 +27,10 @@ export function LineChart({
   const first = points[0];
   const last = points.at(-1);
   if (!first || !last) return null;
+  if (points.length === 1) {
+    // One dot on an empty grid says little; say it in words until there's a line to draw.
+    return <p class="chart-single muted small">One entry so far, on {mediumDate(first.t)}. The chart starts with the next.</p>;
+  }
   const ts = points.map((p) => p.t);
   const vs = points.map((p) => p.v);
   const t0 = Math.min(...ts);

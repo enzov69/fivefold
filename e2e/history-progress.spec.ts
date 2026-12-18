@@ -44,7 +44,7 @@ test('charts show each lift with round axis values', async ({ app, page }) => {
   await app.open({ seed: withHistory(6) });
   await app.tab('Progress');
   await expect(page.getByRole('img', { name: /^Squat work weight: 6 entries/ })).toBeVisible();
-  await expect(page.getByText('Current squat, bench and deadlift total')).toBeVisible();
+  await expect(page.getByText('Squat + bench + deadlift')).toBeVisible();
   await app.button('Squat').click();
   await page.getByRole('group').getByRole('button', { name: 'History' }).click();
   await expect(page.getByRole('cell', { name: /all reps/ }).first()).toBeAttached();

@@ -4,12 +4,12 @@ import { BIG_THREE } from '../../../content/coaching';
 import { LIMITS } from '../../../domain/limits';
 import { wasAttempted } from '../../../domain/progression';
 import { DEFAULT_RANGE, type Range, rangeStart } from '../../../lib/dates';
-import { formatWeight } from '../../../lib/format';
+import { formatWeight, mediumDate } from '../../../lib/format';
 import { clean } from '../../../lib/numbers';
 import { useDialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { LineChart, type Point } from '../../components/LineChart';
-import { Card, Empty, InfoRow, PageTitle, SectionTitle } from '../../components/layout';
+import { Card, Empty, PageTitle, SectionTitle, Stat, Stats, StatWeight } from '../../components/layout';
 import { RangePicker } from '../../components/RangePicker';
 
 const CHART_HEIGHT = 160;
@@ -53,19 +53,27 @@ export function ProgressScreen() {
     if (v !== null) store.logBodyWeight(v);
   };
 
+  const hasWorkouts = history.some((s) => s.lifts.some(wasAttempted));
+
   return (
     <>
       <PageTitle>Progress</PageTitle>
-      <RangePicker value={range} onChange={setRange} />
-
-      <div class="list">
-        {bigThree.length === BIG_THREE.length && (
-          <InfoRow label="Current squat, bench and deadlift total" value={formatWeight(total, unit)} />
-        )}
-        <InfoRow label="Workouts in this range" value={workoutsInRange} />
-      </div>
-
-      {series.length === 0 && <Empty icon="chart">Charts appear after your first workout.</Empty>}
+      {hasWorkouts ? (
+        <>
+          <RangePicker value={range} onChange={setRange} />
+          <Stats>
+            {bigThree.length === BIG_THREE.length && (
+              <Stat label="Squat + bench + deadlift" value={<StatWeight value={total} unit={unit} />} />
+            )}
+            <Stat label="Workouts in range" value={workoutsInRange} />
+          </Stats>
+          {series.length === 0 && <Empty icon="chart">No workouts in this range. Try a longer one.</Empty>}
+        </>
+      ) : (
+        <Empty icon="chart" title="No progress yet">
+          A chart for each lift appears here after your first workout.
+        </Empty>
+      )}
       {series.map(({ lift, points }) => (
         <section key={lift.id}>
           <h2 class="section-title">
@@ -85,10 +93,21 @@ export function ProgressScreen() {
 
       <SectionTitle>Body weight</SectionTitle>
       <Card>
-        {bw.length > 0 ? (
+        {bw.length > 1 ? (
           <LineChart points={bw} unit={unit} height={CHART_HEIGHT} title="Body weight" />
+        ) : lastBw ? (
+          <div class="single-stat">
+            <span class="stat-value">
+              <StatWeight value={lastBw.weight} unit={unit} />
+            </span>
+            <span class="muted small">
+              {bodyWeights.length > 1
+                ? `Latest, on ${mediumDate(lastBw.date)}`
+                : `${mediumDate(lastBw.date)}. Log another to see a chart.`}
+            </span>
+          </div>
         ) : (
-          <p class="muted small">No entries in this range.</p>
+          <p class="muted small">Log your body weight now and then to see how it changes alongside your lifts.</p>
         )}
         <div class="card-actions">
           <button type="button" class="btn pill primary" onClick={logWeight}>

@@ -51,7 +51,7 @@ export function WeightTab({ lift }: { lift: Lift }) {
           </button>
         </div>
         <div class="center muted small spaced">
-          {unit} · {lift.sets} sets of {lift.reps}
+          {lift.sets} × {lift.reps} · {unit}
         </div>
         <PlateBar total={lift.weight} bar={lift.barWeight} plates={plates} unit={unit} />
         {today && (
@@ -84,7 +84,7 @@ export function WeightTab({ lift }: { lift: Lift }) {
       <SectionTitle>Progression</SectionTitle>
       <div class="list">
         <NumberRow
-          label="Add after a good workout"
+          label="Increment"
           value={lift.increment}
           unit={unit}
           max={LIMITS.weight.max}
@@ -98,15 +98,15 @@ export function WeightTab({ lift }: { lift: Lift }) {
           onChange={(v) => set({ incrementEvery: v })}
         />
         <StepperRow
-          label="Lower weight after misses"
+          label="Deload after"
           value={lift.deloadAfter}
           min={LIMITS.deloadAfter.min}
           max={LIMITS.deloadAfter.max}
-          display={lift.deloadAfter === 0 ? 'Never' : `${lift.deloadAfter} in a row`}
+          display={lift.deloadAfter === 0 ? 'Never' : `${lift.deloadAfter} misses`}
           onChange={(v) => set({ deloadAfter: v })}
         />
         <StepperRow
-          label="Lower by"
+          label="Deload by"
           value={lift.deloadPercent}
           min={LIMITS.deloadPercent.min}
           max={LIMITS.deloadPercent.max}
@@ -145,7 +145,7 @@ export function WeightTab({ lift }: { lift: Lift }) {
           </select>
         </label>
       </div>
-      <Footnote>"Start at floor height" suits deadlifts and rows, where an empty bar sits too low.</Footnote>
+      <Footnote>"{WARMUP_LABELS.fromFloor}" suits deadlifts and rows, where an empty bar sits too low.</Footnote>
     </>
   );
 }

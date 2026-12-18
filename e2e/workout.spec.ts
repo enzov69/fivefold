@@ -9,7 +9,7 @@ test('a full workout raises the weights and moves to workout B', async ({ app, p
   await expect(page.getByText('Squat: 20 → 22.5 kg next time.')).toBeVisible();
   await app.button('Done').click();
   await expect(app.button('Start workout B')).toBeVisible();
-  await expect(page.getByText('5×5  22.5 kg').first()).toBeVisible();
+  await expect(page.getByText('5×5 22.5 kg').first()).toBeVisible();
   await app.tab('History');
   await expect(page.getByText('1 workout logged')).toBeVisible();
 });
@@ -21,7 +21,7 @@ test('missed reps repeat the weight, with a longer rest', async ({ app, page }) 
   await first.click();
   await app.button('Squat set 1 of 5: 5 of 5 reps').click();
   await expect(app.button('Squat set 1 of 5: 4 of 5 reps')).toBeVisible();
-  await expect(page.getByText(/Longer rest after a missed set/)).toBeVisible();
+  await expect(page.getByRole('timer')).toContainText(/Missed set.*Longer rest 5:00/);
   await app.completeAllSets();
   await app.button('Finish workout').click();
   await expect(page.getByText(/Squat: 20 kg again next time/)).toBeVisible();
@@ -40,9 +40,9 @@ test('the rest timer can be extended, stopped, and followed from other screens',
   await app.startWorkout();
   await app.button('Squat set 1 of 5: not logged').click();
   const timer = page.getByRole('timer');
-  await expect(timer).toContainText('Rest 3:00');
+  await expect(timer).toContainText('Total 3:00');
   await app.button('Add 30 seconds of rest').click();
-  await expect(timer).toContainText('Rest 3:30');
+  await expect(timer).toContainText('Total 3:30');
 
   await app.button('Minimise workout').click();
   await expect(app.button(/Rest \d:\d\d left/)).toBeVisible();

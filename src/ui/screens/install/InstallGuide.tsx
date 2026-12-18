@@ -1,7 +1,10 @@
 import { Icon } from '../../components/Icon';
 
-/** Shown in a browser tab (not the Home Screen app) to explain how to install. */
-export function InstallGuide({ onClose, ios }: { onClose: () => void; ios: boolean }) {
+/**
+ * Shown in a browser tab (not the Home Screen app) to explain how to install.
+ * "Got it" hides it for good; "Remind me later" only for now, so it shows again on the next visit.
+ */
+export function InstallGuide({ onClose, ios }: { onClose: (remember: boolean) => void; ios: boolean }) {
   return (
     <div class="screen modal layer-install" role="dialog" aria-modal="true" aria-labelledby="install-title">
       <div class="screen-body install-body">
@@ -44,11 +47,13 @@ export function InstallGuide({ onClose, ios }: { onClose: () => void; ios: boole
             Settings now and then.
           </span>
         </div>
-        <button type="button" class="btn primary block" onClick={onClose}>
+      </div>
+      <div class="install-footer">
+        <button type="button" class="btn primary block" onClick={() => onClose(true)}>
           Got it
         </button>
-        <button type="button" class="btn text block muted" onClick={onClose}>
-          Continue in the browser
+        <button type="button" class="btn text block muted" onClick={() => onClose(false)}>
+          Remind me later
         </button>
       </div>
     </div>

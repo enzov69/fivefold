@@ -175,6 +175,9 @@
 .icon-btn.danger {
   color: var(--danger);
 }
+.icon-btn:disabled {
+  opacity: 0.25;
+}
 
 .chips {
   display: flex;
@@ -195,6 +198,25 @@
   font-weight: 600;
 }
 
+/* Seven equal round day buttons, one per weekday. */
+.day-chips {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.chip.day {
+  width: 100%;
+  max-width: 48px;
+  min-height: 0;
+  aspect-ratio: 1;
+  justify-self: center;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .segmented {
   display: flex;
   padding: 2px;
@@ -204,7 +226,7 @@
 }
 .segmented button {
   flex: 1;
-  min-height: 40px;
+  min-height: var(--tap);
   border-radius: 8px;
   font-size: 14px;
   font-weight: 600;
@@ -213,6 +235,64 @@
 .segmented button[aria-pressed="true"] {
   background: var(--raised-strong);
   color: var(--text);
+}
+
+/* Small range chips for a card header; each keeps a full 44px hit area. */
+.range-chips {
+  display: flex;
+  margin: -10px -6px -10px 0;
+}
+.range-chips button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: var(--tap);
+  padding: 0 2px;
+}
+.range-chip {
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.range-chips [aria-pressed="true"] > .range-chip {
+  background: var(--raised-strong);
+  color: var(--text);
+}
+
+/* ---------- stat tiles ---------- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.stat-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-value small {
+  margin-left: 3px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-soft);
 }
 
 /* ---------- banners ---------- */
@@ -285,13 +365,23 @@ select:focus-visible {
 select.field {
   -webkit-appearance: none;
   appearance: none;
+  padding-right: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align-last: right;
+  /* A small chevron says "tap to choose". */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233ddc9e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E")
+    right center / 16px 16px no-repeat;
+  cursor: pointer;
 }
 textarea.field {
   width: 100%;
   min-height: 120px;
   text-align: left;
   color: var(--text);
-  resize: vertical;
+  resize: none;
 }
 textarea.field.tall {
   min-height: 200px;
@@ -319,6 +409,7 @@ textarea.field.tall {
 
 .toggle {
   position: relative;
+  display: inline-block;
   width: 51px;
   height: 31px;
   flex: 0 0 auto;
@@ -338,34 +429,48 @@ textarea.field.tall {
   background: #fff;
   transition: transform 0.2s;
 }
-.toggle[aria-checked="true"] {
+[aria-checked="true"] > .toggle {
   background: var(--accent);
   box-shadow: none;
 }
-.toggle[aria-checked="true"]::after {
+[aria-checked="true"] > .toggle::after {
   transform: translateX(20px);
 }
 
 /* ---------- sets ---------- */
+/* Five equal circles across the row; more than five sets wrap at the same size. */
 .set-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
-  flex-wrap: wrap;
+  max-width: calc(5 * var(--set-max) + 4 * 10px);
   padding: 2px 0 4px;
+  --set-max: 72px;
+}
+.set-row.many {
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  max-width: none;
 }
 .set-btn {
   flex: 0 0 auto;
   width: 56px;
   height: 56px;
-  border-radius: 17px;
+  border-radius: 50%;
   background: var(--raised);
   border: 2px solid var(--line-strong);
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   transition: transform 0.08s ease;
   -webkit-touch-callout: none;
+}
+.set-row .set-btn {
+  width: 100%;
+  max-width: var(--set-max);
+  height: auto;
+  aspect-ratio: 1;
+  justify-self: center;
 }
 .set-btn:active {
   transform: scale(0.92);
@@ -384,12 +489,6 @@ textarea.field.tall {
   background: transparent;
   border-color: var(--miss);
   color: var(--miss);
-}
-.set-btn.small {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  font-size: 18px;
 }
 .set-btn[aria-pressed="true"] {
   outline: 3px solid var(--text);
@@ -487,6 +586,9 @@ textarea.field.tall {
   height: 132px;
   gap: 2px;
 }
+.plate-bar.bare {
+  height: 56px;
+}
 .plate-bar .sleeve {
   height: 8px;
   width: 24px;
@@ -564,6 +666,9 @@ textarea.field.tall {
 .chart-dot {
   fill: var(--accent);
 }
+.chart-single {
+  margin: 12px 0 6px;
+}
 .chart-head {
   display: flex;
   align-items: center;
@@ -605,4 +710,17 @@ textarea.field.tall {
 }
 .lift-line .name {
   flex: 1;
+}
+
+/* A lift's load: "5×5" muted, the weight bold. */
+.load {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.load-sets {
+  margin-right: 2px;
+  color: var(--muted);
+}
+.load strong {
+  font-weight: 700;
 }
