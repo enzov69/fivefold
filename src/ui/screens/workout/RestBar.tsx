@@ -21,7 +21,7 @@ const EXTEND_SECONDS = 30;
 export function RestBar({ rest }: { rest: RestState }) {
   const store = useStore();
   useTicker(TICK_MS);
-  const t = restTiming(rest, store.now());
+  const t = restTiming(rest, store.now(), store.settings.restReminder);
   const flash = t.sinceAlert !== null && t.sinceAlert < FLASH_SECONDS;
   const progress = Math.min(100, (t.elapsed / Math.max(1, rest.duration)) * 100);
   return (
@@ -66,7 +66,7 @@ export function RestPill({
 }) {
   const store = useStore();
   useTicker(TICK_MS);
-  const t = restTiming(rest, store.now());
+  const t = restTiming(rest, store.now(), store.settings.restReminder);
   const flash = t.sinceAlert !== null && t.sinceAlert < FLASH_SECONDS;
   return (
     <button
