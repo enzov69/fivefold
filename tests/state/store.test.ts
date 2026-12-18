@@ -189,14 +189,16 @@ describe('history', () => {
 });
 
 describe('breaks and reminders', () => {
-  it('offers a deload after two weeks off, and applies or dismisses it', async () => {
+  it('offers a deload after a week off, and applies or dismisses it', async () => {
     const { store, env } = await openStore();
     store.updateLift({ ...liftNamed(store, 'Squat'), weight: 100 });
     store.startWorkout();
     store.finishWorkout();
-    env.clock.now += 13 * DAY;
+    env.clock.now += 6 * DAY;
     expect(store.breakInfo).toBeNull();
-    env.clock.now += 7 * DAY;
+    env.clock.now += 1 * DAY;
+    expect(store.breakInfo).toEqual({ daysOff: 7, percent: 5 });
+    env.clock.now += 13 * DAY;
     expect(store.breakInfo).toEqual({ daysOff: 20, percent: 10 });
     store.applyBreakDeload(10);
     expect(liftNamed(store, 'Squat').weight).toBe(90);

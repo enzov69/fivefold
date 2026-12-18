@@ -20,6 +20,7 @@ import { AboutScreen } from '../ui/screens/settings/AboutScreen';
 import { BackupsScreen } from '../ui/screens/settings/BackupsScreen';
 import { PlatesScreen } from '../ui/screens/settings/PlatesScreen';
 import { SettingsScreen } from '../ui/screens/settings/SettingsScreen';
+import { SetupScreen } from '../ui/screens/setup/SetupScreen';
 import { TodayScreen } from '../ui/screens/today/TodayScreen';
 import { RestPill } from '../ui/screens/workout/RestBar';
 import { WorkoutScreen } from '../ui/screens/workout/WorkoutScreen';
@@ -95,6 +96,7 @@ export function App({ store, updates }: { store: Store; updates: UpdateSignal })
   useEffect(() => (screenOn ? keepScreenOn() : undefined), [screenOn]);
   useEffect(() => unlockAudioOnTaps(document), []);
   const workoutShowing = store.workoutOpen && (active !== null || store.summary !== null);
+  const setupShowing = store.needsSetup;
   const restPill = active?.rest && !workoutShowing && !showInstall ? active.rest : null;
 
   useLayoutEffect(() => {
@@ -112,7 +114,7 @@ export function App({ store, updates }: { store: Store; updates: UpdateSignal })
     <StoreContext.Provider value={store}>
       <NavContext.Provider value={nav}>
         <DialogHost>
-          <div class="screen" inert={top !== undefined || workoutShowing || showInstall}>
+          <div class="screen" inert={top !== undefined || workoutShowing || showInstall || setupShowing}>
             <main ref={body} class={restPill ? 'screen-body tab-body with-rest-pill' : 'screen-body tab-body'}>
               {store.notice && (
                 <Banner tone="warn" onDismiss={() => store.dismissNotice()}>
@@ -149,7 +151,7 @@ export function App({ store, updates }: { store: Store; updates: UpdateSignal })
             <div
               class={restPill ? 'screen modal layer-route with-rest-pill' : 'screen modal layer-route'}
               key={stack.length}
-              inert={workoutShowing || showInstall}
+              inert={workoutShowing || showInstall || setupShowing}
             >
               <RouteView route={top} />
             </div>
@@ -157,6 +159,11 @@ export function App({ store, updates }: { store: Store; updates: UpdateSignal })
 
           {restPill && <RestPill rest={restPill} low={top !== undefined} onOpen={() => store.startWorkout()} />}
           {workoutShowing && <WorkoutScreen />}
+          {setupShowing && (
+            <div class="layer" inert={showInstall}>
+              <SetupScreen />
+            </div>
+          )}
           {showInstall && <InstallGuide onClose={closeInstall} ios={isIOS()} />}
           <RestAlerts />
         </DialogHost>

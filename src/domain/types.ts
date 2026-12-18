@@ -46,6 +46,11 @@ export interface Program {
   /** Weekdays: 0 = Sunday … 6 = Saturday. */
   trainingDays: number[];
   nextIndex: number;
+  /**
+   * The day the next workout was moved to (local midnight, ms). Absent = the next training day.
+   * Cleared when a workout is finished.
+   */
+  nextDate?: number;
 }
 
 export interface SessionLift {
@@ -140,6 +145,11 @@ export interface AppData {
   bodyWeights: BodyWeightEntry[];
   /** The last workout before a break whose "welcome back" prompt was handled. */
   breakPromptHandledFor: string | null;
+  /**
+   * false on a new install until first-run setup is finished or skipped. Absent in data from
+   * before setup existed, which counts as done: people with data never see setup.
+   */
+  setupDone?: boolean;
   /** When this copy was saved; used to pick the newer of the two stored copies. */
   savedAt: number;
 }
@@ -153,5 +163,6 @@ export interface AppData {
  * Still 3, with more optional fields: per-exercise rest (`Lift.restSuccess`/`restFail`),
  * skipped exercises (`SessionLift.skipped`) and `Settings.restReminder` (absent = 60 s).
  * Older data reads unchanged, so no bump was needed.
+ * Still 3: optional `AppData.setupDone` and `Program.nextDate` read unchanged when absent.
  */
 export const CURRENT_SCHEMA = 3;
