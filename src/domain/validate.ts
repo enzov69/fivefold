@@ -8,6 +8,7 @@
  */
 
 import { LIMITS } from './limits';
+import { normalizeSetWeights } from './sets';
 import type {
   AppData,
   BodyWeightEntry,
@@ -131,7 +132,7 @@ function validSessionLift(v: unknown, what: string): SessionLift {
   const sets = arr(o.sets, `${what} sets`, LIMITS.sets.max, true).map((s) =>
     s === null || s === undefined ? null : int(s, `${what} reps`, { min: 0, max: 100 }),
   );
-  return {
+  const entry: SessionLift = {
     id: id(o.id, `${what} id`),
     liftId: id(o.liftId, `${what} exercise`),
     name: str(o.name, `${what} name`, 'Exercise', LIMITS.nameLength),
@@ -142,6 +143,15 @@ function validSessionLift(v: unknown, what: string): SessionLift {
       ...new Set(arr(o.warmupsDone ?? [], `${what} warmups`, 20, true).map((x) => int(x, `${what} warmup`, { min: 0, max: 20 }))),
     ],
   };
+  // Format 3+: per-set weights. Left out entirely when no set differs, so older data reads unchanged.
+  if (o.setWeights != null) {
+    const raw = arr(o.setWeights, `${what} set weights`, LIMITS.sets.max, true).map((w) =>
+      w === null || w === undefined ? null : num(w, `${what} set weight`, WEIGHT),
+    );
+    const setWeights = normalizeSetWeights({ ...entry, setWeights: raw });
+    if (setWeights) entry.setWeights = setWeights;
+  }
+  return entry;
 }
 
 const LEGACY_REST_LABELS: Record<string, RestKind> = { Rest: 'work', 'Longer rest': 'miss', 'Warmup rest': 'warmup' };
@@ -205,7 +215,7 @@ function validOutcomes(v: unknown, what: string): LiftOutcome[] | null {
 function validSession(v: unknown, i: number): Session {
   const what = `Workout ${i + 1}`;
   const o = obj(v, what);
-  return {
+  const session: Session = {
     id: id(o.id, `${what} id`),
     workoutId: str(o.workoutId, `${what} template`, '', 100),
     workoutName: str(o.workoutName, `${what} name`, 'Workout', LIMITS.nameLength),
@@ -218,6 +228,9 @@ function validSession(v: unknown, i: number): Session {
     rest: validRest(o.rest, what),
     outcome: validOutcomes(o.outcome, `${what} summary`),
   };
+  // Format 3+: when a set was last logged (missing before; left out when absent).
+  if (o.lastSetAt != null) session.lastSetAt = num(o.lastSetAt, `${what} last set time`, TIME);
+  return session;
 }
 
 function validSettings(v: unknown): Settings {
@@ -274,6 +287,11 @@ function validBodyWeight(v: unknown, i: number): BodyWeightEntry {
   };
 }
 
+/**
+ * Reads any supported format and returns the current one. Migrations:
+ * - 1 → 2: legacy rest labels and text results are converted where they're read.
+ * - 2 → 3: nothing to convert; per-set weights and last-set times are optional and simply absent.
+ */
 export function validateData(input: unknown): AppData {
   const o = obj(input, 'The file');
   const schemaVersion = int(o.schemaVersion, 'Format version', { min: 0, max: 1e6 });

@@ -2,6 +2,7 @@
 
 import { workoutTitle } from './defaults';
 import { applyResult, isComplete, wasAttempted } from './progression';
+import { normalizeSetWeights } from './sets';
 import type { Lift, LiftOutcome, RestKind, RestState, Session, SessionLift, Settings, WorkoutTemplate } from './types';
 
 export function newSession(workout: WorkoutTemplate, lifts: readonly Lift[], now: number, makeId: () => string): Session {
@@ -101,3 +102,31 @@ export function applySession(
 
 /** True when at least one set of the workout was logged. */
 export const anyLogged = (session: Session): boolean => session.lifts.some(wasAttempted);
+
+/** Gives set `index` its own weight (null = back to the work weight). Modifies `entry`. */
+export function setSetWeight(entry: SessionLift, index: number, weight: number | null): void {
+  if (index < 0 || index >= entry.sets.length) return;
+  const list = entry.sets.map((_, i) => entry.setWeights?.[i] ?? null);
+  list[index] = weight;
+  const tidied = normalizeSetWeights({ ...entry, setWeights: list });
+  if (tidied) entry.setWeights = tidied;
+  else delete entry.setWeights;
+}
+
+/** A workout left open this long with no set logged is treated as forgotten. */
+export const FORGOTTEN_AFTER_MS = 3 * 60 * 60 * 1000;
+
+export type ForgottenWorkout = { action: 'finish'; at: number } | { action: 'discard' } | null;
+
+/**
+ * What to do with a workout that was left open: finish it as of its last logged set, or
+ * discard it when nothing was logged. null while it's still plausibly in progress.
+ */
+export function forgottenWorkout(session: Session, now: number): ForgottenWorkout {
+  if (now - session.startedAt < FORGOTTEN_AFTER_MS) return null;
+  if (!anyLogged(session)) return { action: 'discard' };
+  // Data from before format 3 has no last-set time; the latest rest is the next best clue.
+  const last = Math.max(session.startedAt, session.lastSetAt ?? session.rest?.startedAt ?? session.startedAt);
+  if (now - last < FORGOTTEN_AFTER_MS) return null;
+  return { action: 'finish', at: last };
+}

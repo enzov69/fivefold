@@ -1,5 +1,7 @@
+import { useMemo } from 'preact/hooks';
 import { useNav, useStore } from '../../../app/context';
 import { isSuccess, wasAttempted } from '../../../domain/progression';
+import { type LiftRecord, personalRecords } from '../../../domain/stats';
 import type { Session } from '../../../domain/types';
 import { formatReps, formatWeight, monthYear, plural, shortDay } from '../../../lib/format';
 import { Empty, PageTitle, SectionTitle } from '../../components/layout';
@@ -25,6 +27,8 @@ function byMonth(sessions: readonly Session[]): MonthGroup[] {
 export function HistoryScreen() {
   const store = useStore();
   const sessions = [...store.data.history].reverse();
+  const history = store.data.history;
+  const records = useMemo(() => personalRecords(history), [history]);
 
   if (sessions.length === 0) {
     const next = store.upcoming(1)[0];
@@ -66,7 +70,7 @@ export function HistoryScreen() {
           </SectionTitle>
           <div class="list">
             {g.sessions.map((s) => (
-              <SessionRow key={s.id} session={s} />
+              <SessionRow key={s.id} session={s} records={records.get(s.id)} />
             ))}
           </div>
         </section>
@@ -75,7 +79,7 @@ export function HistoryScreen() {
   );
 }
 
-function SessionRow({ session: s }: { session: Session }) {
+function SessionRow({ session: s, records }: { session: Session; records: LiftRecord[] | undefined }) {
   const store = useStore();
   const nav = useNav();
   return (
@@ -93,7 +97,12 @@ function SessionRow({ session: s }: { session: Session }) {
                 ●
               </span>
               <span class="sr-only">{ok ? 'Completed: ' : 'Missed reps: '}</span>
-              {l.name}{' '}
+              {l.name}
+              {records?.some((r) => r.liftId === l.liftId) && (
+                <span class="pr-star" role="img" aria-label="Personal record">
+                  ★
+                </span>
+              )}{' '}
               <span class="muted num">
                 {formatWeight(l.weight, store.unit)} · {formatReps(l.sets)}
               </span>

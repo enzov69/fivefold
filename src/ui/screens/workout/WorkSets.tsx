@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import { useStore } from '../../../app/context';
 import { loadLabel } from '../../../domain/plates';
+import { atWorkWeight, hasSetWeights, setWeightOf } from '../../../domain/sets';
 import type { Session } from '../../../domain/types';
-import { formatReps, formatWeight } from '../../../lib/format';
+import { displayNumber, formatReps, formatWeight } from '../../../lib/format';
 import { deviceFlag } from '../../../platform/env';
 import { haptic } from '../../../platform/haptics';
 import { Icon } from '../../components/Icon';
@@ -35,7 +36,7 @@ export function WorkSets({
         <div class="hint" role="note">
           <p class="grow">
             <strong>Tap a set</strong> when you finish it; tap again to take off a rep. <strong>Press and hold</strong> to pick
-            the reps.
+            the reps or change that set's weight.
           </p>
           <button
             type="button"
@@ -69,22 +70,34 @@ export function WorkSets({
               </p>
             )}
             <SetRow count={entry.sets.length}>
-              {entry.sets.map((reps, s) => (
-                <SetButton
-                  key={s}
-                  reps={reps}
-                  target={entry.targetReps}
-                  label={`${entry.name} set ${s + 1} of ${entry.sets.length}`}
-                  onTap={() => {
-                    haptic();
-                    store.tapSet(e, s);
-                  }}
-                  onLongPress={() => {
-                    haptic();
-                    onPickReps({ entry: e, set: s });
-                  }}
-                />
-              ))}
+              {entry.sets.map((reps, s) => {
+                const own = !atWorkWeight(entry, s);
+                const button = (
+                  <SetButton
+                    key={s}
+                    reps={reps}
+                    target={entry.targetReps}
+                    label={`${entry.name} set ${s + 1} of ${entry.sets.length}${own ? ` at ${formatWeight(setWeightOf(entry, s), unit)}` : ''}`}
+                    onTap={() => {
+                      haptic();
+                      store.tapSet(e, s);
+                    }}
+                    onLongPress={() => {
+                      haptic();
+                      onPickReps({ entry: e, set: s });
+                    }}
+                  />
+                );
+                if (!hasSetWeights(entry)) return button;
+                return (
+                  <span class="set-cell" key={s}>
+                    {button}
+                    <span class="set-weight-label num" aria-hidden="true">
+                      {own ? displayNumber(setWeightOf(entry, s)) : ''}
+                    </span>
+                  </span>
+                );
+              })}
             </SetRow>
           </section>
         );

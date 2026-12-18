@@ -53,7 +53,7 @@ describe('workout flow', () => {
     store.startWorkout();
     store.tapSet(0, 0);
     await store.flush();
-    const again = await Store.open(new Repository(env.idb, env.local));
+    const again = await Store.open(new Repository(env.idb, env.local), () => env.clock.now);
     expect(again.workoutOpen).toBe(true);
     expect(again.data.active?.lifts[0]?.sets[0]).toBe(5);
   });
@@ -93,8 +93,8 @@ describe('workout flow', () => {
     store.setReps(0, 2, 3);
     expect(active(store).lifts[0]?.sets).toEqual([null, null, 3, null, null]);
     expect(active(store).rest?.kind).toBe('miss');
-    store.setReps(0, 2, 99);
-    expect(active(store).lifts[0]?.sets[2]).toBe(LIMITS.reps.max);
+    store.setReps(0, 2, 999);
+    expect(active(store).lifts[0]?.sets[2]).toBe(LIMITS.loggedReps.max);
     store.setReps(0, 9, 5);
     store.setReps(9, 0, 5);
     expect(

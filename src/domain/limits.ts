@@ -10,6 +10,10 @@ export const LIMITS = {
   cues: 20,
   sets: { min: 1, max: 10 },
   reps: { min: 1, max: 20 },
+  /** Reps logged for one set (can exceed the target). */
+  loggedReps: { min: 0, max: 100 },
+  /** How many reps over the target the reps picker offers. */
+  extraReps: 5,
   incrementEvery: { min: 1, max: 10 },
   deloadAfter: { min: 0, max: 10 },
   deloadPercent: { min: 5, max: 50 },

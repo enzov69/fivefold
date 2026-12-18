@@ -30,10 +30,24 @@ describe('backup file', () => {
 describe('history spreadsheet', () => {
   it('writes one row per exercise with spreadsheet-safe text', () => {
     const lines = historyCSV(sampleData()).trim().split('\n');
-    expect(lines[0]).toBe('Date,Workout,Exercise,Weight (kg),Sets,Reps per set,Total reps,Completed,Est. 1RM (kg),Note');
+    expect(lines[0]).toBe(
+      'Date,Workout,Exercise,Weight (kg),Sets,Reps per set,Weight per set (kg),Total reps,Completed,Est. 1RM (kg),Note',
+    );
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain(',Squat,60,5,5/5/5/4/x,19,no,70,');
+    expect(lines[1]).toContain(',Squat,60,5,5/5/5/4/x,60/60/60/60/60,19,no,70,');
     expect(lines[1]).toContain('"Felt good, ""heavy"""');
+  });
+
+  it('shows extra reps and per-set weights as logged, with the 1RM from the best set', () => {
+    const d = sampleData();
+    const s = d.history[0];
+    const e = s?.lifts[0];
+    if (!e) throw new Error('sample changed');
+    e.sets = [5, 5, 5, 5, 8];
+    e.setWeights = [null, null, null, null, 75];
+    const row = historyCSV(d).trim().split('\n')[1];
+    // 75 × (1 + 8/30) = 95
+    expect(row).toContain(',Squat,60,5,5/5/5/5/8,60/60/60/60/75,28,yes,95,');
   });
 
   it('stops text being run as a formula', () => {

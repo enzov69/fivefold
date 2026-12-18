@@ -52,6 +52,11 @@ export interface SessionLift {
   targetReps: number;
   /** Reps per set; null = not logged yet. */
   sets: (number | null)[];
+  /**
+   * Weight of each set when it differs from `weight` (e.g. a lighter back-off set);
+   * null or missing = the work weight. Absent when every set is at the work weight.
+   */
+  setWeights?: (number | null)[];
   /** Indices of warmup sets ticked off. */
   warmupsDone: number[];
 }
@@ -92,6 +97,8 @@ export interface Session {
   note: string;
   rest: RestState | null;
   outcome: LiftOutcome[] | null;
+  /** When a set was last logged. Missing in data from before format 3. */
+  lastSetAt?: number;
 }
 
 export interface BodyWeightEntry {
@@ -133,5 +140,7 @@ export interface AppData {
  * Version of the stored format. Bump it when the shape changes and teach `validateData`
  * to read the older shape.
  * 1 → 2: rest `label` became `kind`; workout results became structured outcomes.
+ * 2 → 3: optional per-set weights (`SessionLift.setWeights`) and `Session.lastSetAt`.
+ *        Both are optional, so older data reads unchanged.
  */
-export const CURRENT_SCHEMA = 2;
+export const CURRENT_SCHEMA = 3;
