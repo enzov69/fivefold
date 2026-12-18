@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { deviceFlag, isIOS, isStandalone } from '../platform/env';
+import { unlockAudioOnTaps } from '../platform/sound';
 import { keepScreenOn } from '../platform/wakeLock';
 import type { Store } from '../state/store';
 import { DialogHost } from '../ui/components/Dialog';
@@ -87,6 +88,7 @@ export function App({ store, updates }: { store: Store; updates: UpdateSignal })
   const { active } = store.data;
   const screenOn = store.keepScreenAwake;
   useEffect(() => (screenOn ? keepScreenOn() : undefined), [screenOn]);
+  useEffect(() => unlockAudioOnTaps(document), []);
   const workoutShowing = store.workoutOpen && (active !== null || store.summary !== null);
   const restPill = active?.rest && !workoutShowing && !showInstall ? active.rest : null;
 

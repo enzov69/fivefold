@@ -3,7 +3,6 @@ import { useStore } from '../../../app/context';
 import { previewOutcome } from '../../../content/outcomes';
 import type { Session } from '../../../domain/types';
 import { formatDuration } from '../../../lib/format';
-import { unlockAudio } from '../../../platform/sound';
 import { Segmented, type SegmentOption } from '../../components/controls';
 import { useDialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
@@ -74,8 +73,7 @@ function ActiveWorkout({ session }: { session: Session }) {
 
   return (
     <>
-      {/* iOS only lets sound start from a completed tap (click), not a touch starting (pointerdown). */}
-      <div class="screen modal layer-workout" inert={covered} onPointerDown={unlockAudio} onClick={unlockAudio}>
+      <div class="screen modal layer-workout" inert={covered}>
         <TopBar
           title={session.workoutName}
           left={
