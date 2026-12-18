@@ -37,6 +37,16 @@ const precise = (v: number) => Math.round(v * 1e6) / 1e6;
 
 type Listener = () => void;
 
+/** The parts of a lift a unit switch rounds. */
+type LiftLoad = Pick<Lift, 'weight' | 'barWeight' | 'increment'>;
+
+/** What the last unit switch changed, so switching straight back can undo its rounding. */
+interface UnitSwitch {
+  to: WeightUnit;
+  lifts: Map<string, { before: LiftLoad; after: LiftLoad }>;
+  plates: { before: number[]; after: number[] };
+}
+
 export class Store {
   data: AppData;
   notice: Notice | null = null;
@@ -53,6 +63,7 @@ export class Store {
   private dirty = false;
   /** Set when the saved data couldn't be read: saving now could overwrite it, so nothing is saved. */
   private readOnly: string | null = null;
+  private lastUnitSwitch: UnitSwitch | null = null;
   /** The data as last written; the day's backup is a copy of this, taken before the day's first save. */
   private lastSaved: AppData | null;
 
@@ -570,8 +581,15 @@ export class Store {
     const loadable = (w: number) => roundNearest(conv(w), step);
     const same = (x: number, y: number) => Math.abs(x - y) < 0.01;
     const oldWeights = new Map(this.data.lifts.map((l) => [l.id, l.weight]));
+    // Switching straight back restores what was there (135 lb → 60 kg → 135 lb, not 130) for lifts not changed since.
+    const undo = this.lastUnitSwitch?.to === from ? this.lastUnitSwitch : null;
+    const sameLoad = (x: LiftLoad, y: LiftLoad) =>
+      same(x.weight, y.weight) && same(x.barWeight, y.barWeight) && same(x.increment, y.increment);
+    const before = this.data;
     this.mutate((d) => {
       d.lifts = d.lifts.map((l) => {
+        const back = undo?.lifts.get(l.id);
+        if (back && sameLoad(l, back.after)) return { ...l, ...back.before };
         const barWeight = same(l.barWeight, a.defaultBar) ? b.defaultBar : loadable(l.barWeight);
         const increment = same(l.increment, a.smallIncrement)
           ? b.smallIncrement
@@ -592,9 +610,21 @@ export class Store {
         e.weight = lift && same(e.weight, oldWeights.get(e.liftId) ?? Number.NaN) ? lift.weight : loadable(e.weight);
       }
       for (const bw of d.bodyWeights) bw.weight = clamp(precise(conv(bw.weight)), LIMITS.bodyWeight.min, LIMITS.bodyWeight.max);
-      d.settings.plates = [...b.defaultPlates];
+      const platesBack = undo && undo.plates.after.join() === d.settings.plates.join() ? undo.plates.before : null;
+      d.settings.plates = [...(platesBack ?? b.defaultPlates)];
       d.settings.unit = to;
     });
+    const load = ({ weight, barWeight, increment }: Lift): LiftLoad => ({ weight, barWeight, increment });
+    this.lastUnitSwitch = {
+      to,
+      lifts: new Map(
+        before.lifts.flatMap((l) => {
+          const now = this.lift(l.id);
+          return now ? [[l.id, { before: load(l), after: load(now) }] as const] : [];
+        }),
+      ),
+      plates: { before: [...before.settings.plates], after: [...this.data.settings.plates] },
+    };
   }
 
   markExported(): void {

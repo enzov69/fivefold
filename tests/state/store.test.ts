@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { Repository, STORAGE_KEYS } from '../../src/data/repository';
+import { defaultData } from '../../src/domain/defaults';
 import { LIMITS } from '../../src/domain/limits';
 import type { AppData, Lift } from '../../src/domain/types';
 import { validateData } from '../../src/domain/validate';
@@ -360,6 +361,43 @@ describe('units', () => {
       to: expect.closeTo(105, 4),
     });
     expect(store.data.bodyWeights[0]?.weight).toBeCloseTo(74.6, 4);
+  });
+
+  it('switching to kg and straight back keeps every standard pound weight', async () => {
+    const env = testEnv();
+    await env.repository.save(defaultData('lb'));
+    const { store } = await openStore(env);
+    const weights = [45, 65, 95, 115, 135, 155, 185, 205, 225, 275, 315, 405];
+    for (const weight of weights) {
+      store.updateLift({ ...liftNamed(store, 'Squat'), weight });
+      store.updateSettings({ plates: [45, 25, 10, 5, 2.5, 1.25] });
+      store.startWorkout();
+      store.changeUnit('kg');
+      store.changeUnit('lb');
+      expect(liftNamed(store, 'Squat').weight, `${weight} lb`).toBe(weight);
+      expect(active(store).lifts[0]?.weight).toBe(weight);
+      expect(store.settings.plates).toEqual([45, 25, 10, 5, 2.5, 1.25]);
+      store.discardWorkout();
+    }
+  });
+
+  it('switching to lb and straight back keeps every standard kilogram weight', async () => {
+    const { store } = await openStore();
+    for (const weight of [20, 40, 60, 62.5, 80, 100, 102.5, 142.5, 180]) {
+      store.updateLift({ ...liftNamed(store, 'Deadlift'), weight, increment: 2.5 });
+      store.changeUnit('lb');
+      store.changeUnit('kg');
+      expect(liftNamed(store, 'Deadlift'), `${weight} kg`).toMatchObject({ weight, increment: 2.5, barWeight: 20 });
+    }
+  });
+
+  it('converts a lift changed after the switch as usual', async () => {
+    const { store } = await openStore();
+    store.changeUnit('lb');
+    store.updateLift({ ...liftNamed(store, 'Squat'), weight: 135 });
+    store.changeUnit('kg');
+    expect(liftNamed(store, 'Squat').weight).toBe(60);
+    expect(liftNamed(store, 'Bench Press').weight).toBe(20);
   });
 
   it('keeps today’s weights in step with the program when switching mid-workout', async () => {
