@@ -106,7 +106,7 @@ const STREAK: Range = { min: 0, max: 10_000 };
 function validLift(v: unknown, i: number): Lift {
   const o = obj(v, `Exercise ${i + 1}`);
   const name = str(o.name, `Exercise ${i + 1} name`, undefined, LIMITS.nameLength).trim() || 'Exercise';
-  return {
+  const lift: Lift = {
     id: id(o.id, `Exercise ${i + 1} id`),
     name,
     weight: num(o.weight, `${name} weight`, WEIGHT),
@@ -125,6 +125,10 @@ function validLift(v: unknown, i: number): Lift {
     failStreak: int(o.failStreak, `${name} miss streak`, STREAK, 0),
     deloads: int(o.deloads, `${name} deload count`, STREAK, 0),
   };
+  // Optional per-exercise rest; left out when absent so the Settings default applies.
+  if (o.restSuccess != null) lift.restSuccess = int(o.restSuccess, `${name} rest after a good set`, LIMITS.restSeconds);
+  if (o.restFail != null) lift.restFail = int(o.restFail, `${name} rest after a missed set`, LIMITS.restSeconds);
+  return lift;
 }
 
 function validSessionLift(v: unknown, what: string): SessionLift {
@@ -143,6 +147,7 @@ function validSessionLift(v: unknown, what: string): SessionLift {
       ...new Set(arr(o.warmupsDone ?? [], `${what} warmups`, 20, true).map((x) => int(x, `${what} warmup`, { min: 0, max: 20 }))),
     ],
   };
+  if (o.skipped === true) entry.skipped = true;
   // Format 3+: per-set weights. Left out entirely when no set differs, so older data reads unchanged.
   if (o.setWeights != null) {
     const raw = arr(o.setWeights, `${what} set weights`, LIMITS.sets.max, true).map((w) =>
@@ -246,6 +251,7 @@ function validSettings(v: unknown): Settings {
     restSuccess: int(s.restSuccess, 'Rest after a full set', LIMITS.restSeconds, 180),
     restFail: int(s.restFail, 'Rest after missed reps', LIMITS.restSeconds, 300),
     restWarmup: int(s.restWarmup, 'Rest after warmups', LIMITS.restSeconds, 90),
+    restReminder: int(s.restReminder, 'Rest reminder', LIMITS.restReminder, 60),
     warmupsEnabled: bool(s.warmupsEnabled, true),
     keepScreenOn: bool(s.keepScreenOn, true),
     sounds: bool(s.sounds, true),

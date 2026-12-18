@@ -5,20 +5,25 @@ import { applyResult, isComplete, wasAttempted } from './progression';
 import { normalizeSetWeights } from './sets';
 import type { Lift, LiftOutcome, RestKind, RestState, Session, SessionLift, Settings, WorkoutTemplate } from './types';
 
+/** A fresh, unlogged entry for `lift` in today's workout. */
+export function newEntry(lift: Lift, id: string): SessionLift {
+  return {
+    id,
+    liftId: lift.id,
+    name: lift.name,
+    weight: lift.weight,
+    targetReps: lift.reps,
+    sets: Array<number | null>(lift.sets).fill(null),
+    warmupsDone: [],
+  };
+}
+
 export function newSession(workout: WorkoutTemplate, lifts: readonly Lift[], now: number, makeId: () => string): Session {
   const byId = new Map(lifts.map((l) => [l.id, l]));
   const entries: SessionLift[] = workout.liftIds
     .map((id) => byId.get(id))
     .filter((l): l is Lift => l !== undefined)
-    .map((l) => ({
-      id: makeId(),
-      liftId: l.id,
-      name: l.name,
-      weight: l.weight,
-      targetReps: l.reps,
-      sets: Array<number | null>(l.sets).fill(null),
-      warmupsDone: [],
-    }));
+    .map((l) => newEntry(l, makeId()));
   return {
     id: makeId(),
     workoutId: workout.id,
@@ -34,14 +39,18 @@ export function newSession(workout: WorkoutTemplate, lifts: readonly Lift[], now
 
 export const allSetsLogged = (session: Session): boolean => session.lifts.every(isComplete);
 
-export const unloggedSets = (entry: SessionLift): number => entry.sets.filter((r) => r === null).length;
+export const unloggedSets = (entry: SessionLift): number => (entry.skipped ? 0 : entry.sets.filter((r) => r === null).length);
 
-export function restDuration(kind: RestKind, settings: Settings): number {
+/** Per-exercise rest overrides, when the exercise has them. */
+export type RestOverrides = Pick<Lift, 'restSuccess' | 'restFail'>;
+
+/** How long a rest lasts: the exercise's own time when it has one, else the Settings default. */
+export function restDuration(kind: RestKind, settings: Settings, lift?: RestOverrides): number {
   switch (kind) {
     case 'work':
-      return settings.restSuccess;
+      return lift?.restSuccess ?? settings.restSuccess;
     case 'miss':
-      return settings.restFail;
+      return lift?.restFail ?? settings.restFail;
     case 'warmup':
       return settings.restWarmup;
   }
@@ -61,13 +70,14 @@ export function restAfterSet(
   reps: number | null,
   settings: Settings,
   now: number,
+  lift?: RestOverrides,
 ): RestState | null {
   if (allSetsLogged(session)) return null;
   if (reps === null) return session.rest;
   const kind: RestKind = reps >= entry.targetReps ? 'work' : 'miss';
-  if (previous === null) return { kind, startedAt: now, duration: restDuration(kind, settings) };
+  if (previous === null) return { kind, startedAt: now, duration: restDuration(kind, settings, lift) };
   if (session.rest === null || session.rest.kind === 'warmup') return session.rest;
-  return { kind, startedAt: session.rest.startedAt, duration: restDuration(kind, settings) };
+  return { kind, startedAt: session.rest.startedAt, duration: restDuration(kind, settings, lift) };
 }
 
 /** Resizes a set list, keeping what was logged. */

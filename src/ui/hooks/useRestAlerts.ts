@@ -1,10 +1,16 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useContext, useEffect, useRef } from 'preact/hooks';
+import { StoreContext } from '../../app/context';
 import type { RestState } from '../../domain/types';
 import { beep } from '../../platform/sound';
 
-/** Rests at least this long get a "get ready" beep a minute before they end. */
+/** Rests at least this long get a "get ready" beep before they end (by default a minute before). */
 export const READY_ALERT_MIN_REST = 120;
 export const READY_ALERT_BEFORE_END = 60;
+
+/** When the "get ready" beep is due, in seconds into the rest; null when there is none. */
+export function readyAlertAt(duration: number, before: number = READY_ALERT_BEFORE_END): number | null {
+  return before > 0 && duration >= READY_ALERT_MIN_REST && duration > before ? duration - before : null;
+}
 
 export interface RestTiming {
   elapsed: number;
@@ -14,10 +20,11 @@ export interface RestTiming {
   sinceAlert: number | null;
 }
 
-export function restTiming(rest: RestState, now: number): RestTiming {
+/** `readyBefore`: seconds before the end that the "get ready" alert is due (0 = none). */
+export function restTiming(rest: RestState, now: number, readyBefore: number = READY_ALERT_BEFORE_END): RestTiming {
   const elapsed = Math.max(0, (now - rest.startedAt) / 1000);
   const remaining = rest.duration - elapsed;
-  const readyAt = rest.duration >= READY_ALERT_MIN_REST ? rest.duration - READY_ALERT_BEFORE_END : null;
+  const readyAt = readyAlertAt(rest.duration, readyBefore);
   const lastAlertAt = remaining <= 0 ? rest.duration : readyAt !== null && elapsed >= readyAt ? readyAt : null;
   return { elapsed, remaining, over: remaining <= 0, sinceAlert: lastAlertAt === null ? null : elapsed - lastAlertAt };
 }
@@ -25,9 +32,12 @@ export function restTiming(rest: RestState, now: number): RestTiming {
 /**
  * Plays the rest timer's beeps. Lives at the top of the app so alerts keep coming
  * whichever screen is showing. Alerts already due when a rest is first seen (for
- * example after reopening the app) are not replayed.
+ * example after reopening the app) are not replayed. The "get ready" beep's timing comes
+ * from `readyBefore`, else from Settings.
  */
-export function useRestAlerts(rest: RestState | null, sounds: boolean, now: number): void {
+export function useRestAlerts(rest: RestState | null, sounds: boolean, now: number, readyBefore?: number): void {
+  const store = useContext(StoreContext);
+  const before = readyBefore ?? store?.data.settings.restReminder ?? READY_ALERT_BEFORE_END;
   const fired = useRef<{ key: string; ready: boolean; done: boolean } | null>(null);
   useEffect(() => {
     if (!rest) {
@@ -35,8 +45,9 @@ export function useRestAlerts(rest: RestState | null, sounds: boolean, now: numb
       return;
     }
     const key = `${rest.startedAt}:${rest.duration}`;
-    const t = restTiming(rest, now);
-    const readyDue = rest.duration >= READY_ALERT_MIN_REST && t.remaining <= READY_ALERT_BEFORE_END;
+    const t = restTiming(rest, now, before);
+    const readyAt = readyAlertAt(rest.duration, before);
+    const readyDue = readyAt !== null && t.elapsed >= readyAt;
     const previous = fired.current;
     let f = previous;
     if (f === null || f.key !== key) {

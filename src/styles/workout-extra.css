@@ -1,0 +1,189 @@
+/* Workout extras: exercise menu and picker, skipped exercises, inline warmups, per-exercise rest. */
+
+/* ---------- exercise header: open details, or ⋯ for more ---------- */
+.exercise-head > .exercise-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  text-align: left;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.exercise-head > .exercise-more {
+  margin-right: -10px;
+}
+
+/* ---------- skipped exercise ---------- */
+.exercise.skipped .exercise-head .name {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+.skipped-tag {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.skipped-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--radius-small);
+  background: var(--card);
+  color: var(--text-dim);
+  font-size: 14px;
+}
+.btn.pill.small {
+  min-height: 36px;
+  padding: 0 14px;
+  background: var(--raised);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---------- warmups inline, above the work sets ---------- */
+.warmup-inline {
+  margin: 2px 0 10px;
+  border-radius: var(--radius-small);
+  background: var(--card);
+  overflow: hidden;
+}
+.warmup-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 12px;
+  text-align: left;
+  font-size: 15px;
+}
+.warmup-title {
+  font-weight: 600;
+}
+.warmup-next {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.warmup-inline.complete .warmup-title,
+.warmup-inline.complete .warmup-next {
+  color: var(--muted);
+}
+.warmup-chev {
+  flex: 0 0 auto;
+  color: var(--muted);
+  transition: transform 0.18s ease;
+}
+.warmup-inline.open .warmup-chev {
+  transform: rotate(180deg);
+}
+.check.small {
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+}
+.warmup-list {
+  margin: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  animation: fade 0.15s ease-out;
+}
+.warmup-list .row {
+  min-height: 46px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* ---------- action sheet ---------- */
+.action-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 520px);
+  margin: 0 8px calc(var(--safe-bottom) + 8px);
+  animation: rise 0.2s ease-out;
+}
+.sheet-group {
+  border-radius: 16px;
+  background: var(--dialog);
+  overflow: hidden;
+}
+.sheet-head {
+  padding: 14px 18px 10px;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.sheet-head p {
+  margin: 2px 0 0;
+}
+.sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 18px;
+  text-align: left;
+  font-size: 17px;
+  color: var(--text);
+}
+.sheet-item + .sheet-item {
+  border-top: 1px solid var(--line);
+}
+.sheet-item svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+.sheet-item:active,
+.sheet-cancel:active {
+  background: var(--raised);
+}
+.sheet-cancel {
+  width: 100%;
+  min-height: 56px;
+  border-radius: 16px;
+  background: var(--dialog);
+  color: var(--accent);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* ---------- exercise picker ---------- */
+.footnote.scope-note {
+  margin-top: -4px;
+}
+
+/* ---------- per-exercise rest ---------- */
+.rest-row .value.custom {
+  color: var(--accent);
+}
+.link-sub {
+  padding: 4px 0 0;
+  color: var(--accent);
+  text-align: left;
+}
+.check.small.partial {
+  border-color: var(--accent);
+  border-style: dashed;
+}

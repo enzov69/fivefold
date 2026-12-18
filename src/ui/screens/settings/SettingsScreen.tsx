@@ -20,12 +20,25 @@ const UNIT_OPTIONS: readonly SegmentOption<WeightUnit>[] = [
 ];
 
 /** Stepper ranges for the rest timer, in seconds. */
-const REST_STEP = 15;
-const REST_RANGES = {
+export const REST_STEP = 15;
+export const REST_RANGES = {
   restSuccess: { min: 30, max: 600 },
   restFail: { min: 30, max: 900 },
   restWarmup: { min: 0, max: 300 },
 } as const;
+
+/** When the "get ready" beep can play, in seconds before the end of a rest (0 = off). */
+const REMINDER_OPTIONS: readonly { value: number; label: string }[] = [
+  { value: 0, label: 'Off' },
+  { value: 30, label: '30 s before' },
+  { value: 60, label: '1 min before' },
+  { value: 90, label: '1:30 before' },
+];
+
+const reminderText = (seconds: number) =>
+  seconds === 0
+    ? 'No early beep plays'
+    : `A short beep plays ${seconds % 60 === 0 ? `${seconds / 60} min` : seconds < 60 ? `${seconds} s` : mmss(seconds)} before rests of 2 minutes or more end`;
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'unknown error');
 
@@ -133,6 +146,23 @@ export function SettingsScreen({ onShowInstall }: { onShowInstall: () => void })
         {restStepper('restSuccess', 'After a completed set')}
         {restStepper('restFail', 'After a missed set')}
         {restStepper('restWarmup', 'After warmups')}
+        <label class="row">
+          <span class="grow">Get-ready beep</span>
+          <select
+            class="field wide"
+            value={String(settings.restReminder)}
+            onChange={(e) => store.updateSettings({ restReminder: Number(e.currentTarget.value) })}
+          >
+            {(REMINDER_OPTIONS.some((o) => o.value === settings.restReminder)
+              ? REMINDER_OPTIONS
+              : [...REMINDER_OPTIONS, { value: settings.restReminder, label: `${mmss(settings.restReminder)} before` }]
+            ).map((o) => (
+              <option key={o.value} value={String(o.value)}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <ToggleRow label="Sounds" checked={settings.sounds} onChange={(v) => store.updateSettings({ sounds: v })} />
         <ToggleRow
           label="Keep screen on during workouts"
@@ -141,9 +171,9 @@ export function SettingsScreen({ onShowInstall }: { onShowInstall: () => void })
         />
       </div>
       <Footnote>
-        A short beep plays a minute before longer rests end, and a triple beep when rest is over. iPhone web apps can't alert you
-        while the screen is off or the app is in the background, so keeping the screen on is recommended. Turn off silent mode to
-        hear the beeps.
+        {reminderText(settings.restReminder)}, and a triple beep when rest is over. Exercises can have their own rest times (open
+        one and scroll to Rest). iPhone web apps can't alert you while the screen is off or the app is in the background, so
+        keeping the screen on is recommended. Turn off silent mode to hear the beeps.
       </Footnote>
 
       <SectionTitle>Workout</SectionTitle>
