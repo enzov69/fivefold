@@ -1,6 +1,7 @@
+import { useMemo } from 'preact/hooks';
 import { useStore } from '../../../app/context';
-import { bestSetReps, isSuccess } from '../../../domain/progression';
-import { estimatedOneRepMax } from '../../../domain/stats';
+import { isSuccess } from '../../../domain/progression';
+import { bestOneRepMax, personalRecords } from '../../../domain/stats';
 import type { Lift } from '../../../domain/types';
 import { compactDate, displayNumber, formatReps } from '../../../lib/format';
 import { clean } from '../../../lib/numbers';
@@ -10,6 +11,8 @@ export function HistoryTab({ lift }: { lift: Lift }) {
   const store = useStore();
   const now = store.now();
   const entries = store.entries(lift.id).reverse();
+  const history = store.data.history;
+  const records = useMemo(() => personalRecords(history), [history]);
   if (entries.length === 0) return <Empty>No workouts with {lift.name} yet.</Empty>;
   return (
     <Card>
@@ -23,18 +26,26 @@ export function HistoryTab({ lift }: { lift: Lift }) {
           </tr>
         </thead>
         <tbody>
-          {entries.map(({ date, entry }) => {
-            const best = bestSetReps(entry);
+          {entries.map(({ date, sessionId, entry }) => {
+            const best = bestOneRepMax(entry);
             const ok = isSuccess(entry);
+            const pr = records.get(sessionId)?.some((r) => r.liftId === lift.id) ?? false;
             return (
               <tr key={entry.id}>
-                <td>{compactDate(date, now)}</td>
+                <td>
+                  {compactDate(date, now)}
+                  {pr && (
+                    <span class="pr-star" role="img" aria-label="Personal record">
+                      ★
+                    </span>
+                  )}
+                </td>
                 <td class="r">{displayNumber(entry.weight)}</td>
                 <td class={ok ? 'ok' : 'bad'}>
                   {formatReps(entry.sets)}
                   <span class="sr-only">{ok ? ', all reps' : ', missed reps'}</span>
                 </td>
-                <td class="r muted">{best > 0 ? clean(Math.round(estimatedOneRepMax(entry.weight, best))) : '–'}</td>
+                <td class="r muted">{best > 0 ? clean(Math.round(best)) : '–'}</td>
               </tr>
             );
           })}

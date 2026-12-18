@@ -6,7 +6,9 @@ test('a full workout raises the weights and moves to workout B', async ({ app, p
   await app.completeAllSets();
   await expect(page.getByRole('button', { name: /: 5 of 5 reps$/ })).toHaveCount(15);
   await app.button('Finish workout').click();
-  await expect(page.getByText('Squat: 20 → 22.5 kg next time.')).toBeVisible();
+  const squat = page.getByRole('listitem', { name: 'Squat' });
+  await expect(squat).toContainText('20 → 22.5 kg');
+  await expect(squat).toContainText('Up');
   await app.button('Done').click();
   await expect(app.button('Start workout B')).toBeVisible();
   await expect(page.getByText('5×5  22.5 kg').first()).toBeVisible();
@@ -24,7 +26,7 @@ test('missed reps repeat the weight, with a longer rest', async ({ app, page }) 
   await expect(page.getByText(/Longer rest after a missed set/)).toBeVisible();
   await app.completeAllSets();
   await app.button('Finish workout').click();
-  await expect(page.getByText(/Squat: 20 kg again next time/)).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Squat' })).toContainText(/20 kg again next time/);
 });
 
 test('press and hold a set to pick the reps', async ({ app, page }) => {

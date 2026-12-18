@@ -28,3 +28,24 @@ function download(file: File): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
 }
+
+export type TextShareResult = 'shared' | 'copied' | 'cancelled' | 'failed';
+
+/** Shares plain text through the share sheet, or copies it where sharing isn't available. */
+export async function shareText(text: string, title: string): Promise<TextShareResult> {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text });
+      return 'shared';
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled';
+      // Otherwise fall back to the clipboard.
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    return 'failed';
+  }
+}
