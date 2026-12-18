@@ -483,6 +483,26 @@ describe('restore', () => {
     expect(store.data).toBe(before);
   });
 
+  it('saves the previous data again after a failed restore, so it is what loads next time', async () => {
+    const { store, env } = await openStore();
+    store.setProgramName('Mine');
+    await store.flush();
+    const realSave = env.repository.save.bind(env.repository);
+    // The restored data reaches storage, but the save still reports a failure.
+    env.repository.save = async (data) => {
+      env.repository.save = realSave;
+      await realSave(data);
+      throw new Error('Save was interrupted.');
+    };
+    const incoming = sampleData();
+    incoming.program.name = 'Restored';
+    await expect(store.restore(incoming)).rejects.toThrow();
+    expect(store.data.program.name).toBe('Mine');
+    await store.flush();
+    const reopened = await Store.open(new Repository(env.idb, env.local));
+    expect(reopened.data.program.name).toBe('Mine');
+  });
+
   it('closes an open workout screen', async () => {
     const { store } = await openStore();
     store.startWorkout();

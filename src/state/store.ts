@@ -614,9 +614,11 @@ export class Store {
     try {
       await this.persist();
     } catch (err) {
+      // Save the previous data again, so a copy that did get the restored data isn't loaded next time.
       this.data = previous;
-      this.dirty = false;
+      this.dirty = true;
       this.emit();
+      this.scheduleSave();
       throw err;
     }
   }
