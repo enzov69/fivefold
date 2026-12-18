@@ -15,6 +15,10 @@ describe('warmupSets', () => {
   it('skips warmups at or near the bar', () => {
     expect(warmupSets(aLift(), 20, 'kg', KG_PLATES)).toEqual([]);
     expect(warmupSets(aLift(), 22.5, 'kg', KG_PLATES)).toEqual([]);
+    expect(warmupSets(aLift(), 25, 'kg', KG_PLATES)).toEqual([]);
+    expect(warmupSets(aLift({ barWeight: 45 }), 55, 'lb', LB_PLATES)).toEqual([]);
+    expect(warmupSets(aLift({ warmupStyle: 'fromFloor' }), 45, 'kg', KG_PLATES)).toEqual([]);
+    expect(weights(warmupSets(aLift(), 27.5, 'kg', KG_PLATES))).toEqual([20, 20]);
   });
 
   it('respects warmups turned off', () => {
