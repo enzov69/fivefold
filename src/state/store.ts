@@ -58,7 +58,7 @@ export class Store {
   private readonly listeners = new Set<Listener>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> = Promise.resolve();
-  /** The day's backup while it's being written. */
+  /** Daily backups, written one after another and separately from saves. */
   private backingUp: Promise<void> = Promise.resolve();
   private dirty = false;
   /** Set when the saved data couldn't be read: saving now could overwrite it, so nothing is saved. */
