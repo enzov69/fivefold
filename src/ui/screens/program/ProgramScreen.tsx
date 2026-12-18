@@ -3,10 +3,13 @@ import { useNav, useStore } from '../../../app/context';
 import { workoutTitle } from '../../../domain/defaults';
 import { LIMITS } from '../../../domain/limits';
 import type { WorkoutTemplate } from '../../../domain/types';
-import { formatWeight, WEEKDAY_NAMES } from '../../../lib/format';
+import { formatWeight } from '../../../lib/format';
 import { useDialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { ActionRow, Footnote, PageTitle, SectionAction, SectionTitle } from '../../components/layout';
+
+/** Sunday first, as the stored training days count from Sunday = 0. */
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
 export function ProgramScreen() {
   const store = useStore();
@@ -49,16 +52,17 @@ export function ProgramScreen() {
       </div>
 
       <SectionTitle>Training days</SectionTitle>
-      <div class="chips" role="group" aria-label="Training days">
-        {WEEKDAY_NAMES.map((d, i) => (
+      <div class="day-chips" role="group" aria-label="Training days">
+        {WEEKDAYS.map((d, i) => (
           <button
             type="button"
             key={d}
-            class="chip"
+            class="chip day"
+            aria-label={d}
             aria-pressed={program.trainingDays.includes(i)}
             onClick={() => store.toggleTrainingDay(i)}
           >
-            {d}
+            {d[0]}
           </button>
         ))}
       </div>
@@ -73,13 +77,17 @@ export function ProgramScreen() {
 
       <div class="list spaced-top">
         <ActionRow icon="plus" label="Add workout" disabled={!store.canAddWorkout} onClick={() => store.addWorkout()} />
-        <ActionRow danger label="Reset program" onClick={reset} />
       </div>
       {store.data.active && (
         <Footnote>
           Changes to weights also update the workout in progress. Added or removed exercises apply from the next workout.
         </Footnote>
       )}
+
+      <div class="list section-gap">
+        <ActionRow danger label="Reset program" onClick={reset} />
+      </div>
+      <Footnote>Puts the starting exercises, weights and workouts back. Your history is kept.</Footnote>
     </>
   );
 }

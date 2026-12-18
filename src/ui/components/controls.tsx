@@ -3,25 +3,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { clamp, clean, parseNumber, tidy } from '../../lib/numbers';
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      class="toggle"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-    />
-  );
-}
-
+/** A settings row that is one big switch: tapping anywhere on it flips the toggle. */
 export function ToggleRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <div class="row">
+    <button type="button" class="row" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}>
       <span class="grow">{label}</span>
-      <Toggle label={label} checked={checked} onChange={onChange} />
-    </div>
+      <span class="toggle" aria-hidden="true" />
+    </button>
   );
 }
 

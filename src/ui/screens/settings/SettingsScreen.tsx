@@ -156,7 +156,6 @@ export function SettingsScreen({ onShowInstall }: { onShowInstall: () => void })
       <SectionTitle>Your data</SectionTitle>
       <div class="list">
         <ActionRow
-          icon="share"
           label="Export backup"
           detail={settings.lastExportAt ? `Last: ${mediumDate(settings.lastExportAt)}` : 'Never'}
           disabled={busy}
@@ -182,7 +181,7 @@ export function SettingsScreen({ onShowInstall }: { onShowInstall: () => void })
       </Footnote>
 
       <div class="list spaced-top">
-        <LinkRow icon="shield" label="Privacy and about" onClick={() => nav.push({ kind: 'about' })} />
+        <LinkRow label="Privacy and about" onClick={() => nav.push({ kind: 'about' })} />
       </div>
     </>
   );

@@ -175,6 +175,9 @@
 .icon-btn.danger {
   color: var(--danger);
 }
+.icon-btn:disabled {
+  opacity: 0.25;
+}
 
 .chips {
   display: flex;
@@ -195,6 +198,25 @@
   font-weight: 600;
 }
 
+/* Seven equal round day buttons, one per weekday. */
+.day-chips {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.chip.day {
+  width: 100%;
+  max-width: 48px;
+  min-height: 0;
+  aspect-ratio: 1;
+  justify-self: center;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .segmented {
   display: flex;
   padding: 2px;
@@ -204,7 +226,7 @@
 }
 .segmented button {
   flex: 1;
-  min-height: 40px;
+  min-height: var(--tap);
   border-radius: 8px;
   font-size: 14px;
   font-weight: 600;
@@ -343,13 +365,23 @@ select:focus-visible {
 select.field {
   -webkit-appearance: none;
   appearance: none;
+  padding-right: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align-last: right;
+  /* A small chevron says "tap to choose". */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233ddc9e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E")
+    right center / 16px 16px no-repeat;
+  cursor: pointer;
 }
 textarea.field {
   width: 100%;
   min-height: 120px;
   text-align: left;
   color: var(--text);
-  resize: vertical;
+  resize: none;
 }
 textarea.field.tall {
   min-height: 200px;
@@ -377,6 +409,7 @@ textarea.field.tall {
 
 .toggle {
   position: relative;
+  display: inline-block;
   width: 51px;
   height: 31px;
   flex: 0 0 auto;
@@ -396,11 +429,11 @@ textarea.field.tall {
   background: #fff;
   transition: transform 0.2s;
 }
-.toggle[aria-checked="true"] {
+[aria-checked="true"] > .toggle {
   background: var(--accent);
   box-shadow: none;
 }
-.toggle[aria-checked="true"]::after {
+[aria-checked="true"] > .toggle::after {
   transform: translateX(20px);
 }
 
