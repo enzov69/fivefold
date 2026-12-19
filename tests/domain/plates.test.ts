@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadableAtOrBelow, loadingStep, loadLabel, platesPerSide } from '../../src/domain/plates';
+import { loadableAtOrAbove, loadableAtOrBelow, loadingStep, loadLabel, platesPerSide } from '../../src/domain/plates';
 import { KG_PLATES, LB_PLATES } from '../helpers/builders';
 
 describe('platesPerSide', () => {
@@ -29,6 +29,16 @@ describe('loadable weights', () => {
     expect(loadableAtOrBelow(63, 20, KG_PLATES)).toBe(62.5);
     expect(loadableAtOrBelow(19, 20, KG_PLATES)).toBe(20);
     expect(loadableAtOrBelow(69, 20, [20, 15, 10])).toBe(60);
+  });
+  it('rounds up to what the plates can make', () => {
+    expect(loadableAtOrAbove(62.5, 20, KG_PLATES)).toBe(62.5);
+    expect(loadableAtOrAbove(62.5, 20, [20, 10, 5, 2.5])).toBe(65);
+    expect(loadableAtOrAbove(61, 20, KG_PLATES)).toBe(62.5);
+    expect(loadableAtOrAbove(19, 20, KG_PLATES)).toBe(20);
+    expect(loadableAtOrAbove(61, 20, [20, 15, 10])).toBe(70);
+    expect(loadableAtOrAbove(140, 45, LB_PLATES)).toBe(140);
+    expect(loadableAtOrAbove(140, 45, [45, 25, 10, 5])).toBe(145);
+    expect(loadableAtOrAbove(40, 20, [])).toBe(40);
   });
   it('steps by one pair of the smallest plate', () => {
     expect(loadingStep(KG_PLATES)).toBe(2.5);

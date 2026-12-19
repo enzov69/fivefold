@@ -2,12 +2,40 @@ import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MAX_DAILY_BACKUPS, MAX_RESTORE_POINTS, Repository, STORAGE_KEYS } from '../../src/data/repository';
 import { LIMITS } from '../../src/domain/limits';
-import { sampleData } from '../helpers/builders';
+import { Store } from '../../src/state/store';
+import { DAY, NOW, sampleData } from '../helpers/builders';
 import { MemoryStorage, readMainKeys, unavailableIDB, writePrimary } from '../helpers/storage';
 
 let idb: IDBFactory;
 let local: MemoryStorage;
 const repo = () => new Repository(idb, local);
+
+type Internals = { db: () => Promise<IDBDatabase | null> };
+
+/** Closes the repository's open connection, as iOS does to a suspended app. */
+async function dropConnection(r: Repository): Promise<void> {
+  (await (r as unknown as Internals).db())?.close();
+}
+
+/** Makes reads of the main copy throw, on every connection, as if the storage engine were stuck. */
+async function breakMainReads(r: Repository): Promise<void> {
+  const inner = r as unknown as Internals;
+  const real = await inner.db();
+  inner.db = async () =>
+    ({
+      transaction: (name: string, mode: IDBTransactionMode) => {
+        if (name === STORAGE_KEYS.mainStore && mode === 'readonly') throw new DOMException('lost', 'UnknownError');
+        return real?.transaction(name, mode);
+      },
+      close: () => undefined,
+    }) as unknown as IDBDatabase;
+}
+
+/** The main copy, read straight from the database. */
+async function primaryName(): Promise<string | undefined> {
+  const loaded = await new Repository(idb, new MemoryStorage()).load();
+  return loaded.data?.program.name;
+}
 
 beforeEach(() => {
   idb = new IDBFactory();
@@ -88,6 +116,83 @@ describe('recovery', () => {
     const loaded = await repo().load();
     expect(loaded.data).toBeNull();
     expect(loaded.problem).toMatch(/no automatic backup/);
+  });
+});
+
+describe('a main copy that cannot be read', () => {
+  /** Yesterday's backup, today's data in the main copy, and no second copy (it was too big). */
+  async function setUp(): Promise<void> {
+    local.quota = 0;
+    const r = repo();
+    const old = sampleData();
+    old.program.name = 'Yesterday';
+    await r.save(old);
+    await r.makeDailyBackup(old, NOW - DAY);
+    const latest = sampleData();
+    latest.program.name = 'Today';
+    await r.save(latest);
+  }
+
+  it('reads it on a fresh connection when the old one was closed', async () => {
+    await setUp();
+    const r = repo();
+    await dropConnection(r);
+    expect(await r.load()).toMatchObject({ data: { program: { name: 'Today' } }, problem: null });
+  });
+
+  it('never replaces it with an older backup', async () => {
+    await setUp();
+    const r = repo();
+    await breakMainReads(r);
+    const loaded = await r.load();
+    expect(loaded.readOnly).toBe(true);
+    expect(loaded.problem).toMatch(/couldn't open your saved data/);
+    expect(loaded.data?.program.name).toBe('Yesterday'); // shown meanwhile, never saved
+    expect(await primaryName()).toBe('Today');
+  });
+
+  it('opens the store without saving anything, then loads normally next time', async () => {
+    await setUp();
+    const r = repo();
+    await breakMainReads(r);
+    const store = await Store.open(r, () => NOW);
+    expect(store.notice?.level).toBe('error');
+    store.setProgramName('Changed');
+    await store.flush();
+    expect(await primaryName()).toBe('Today');
+    const next = await Store.open(repo(), () => NOW);
+    expect(next.data.program.name).toBe('Today');
+    expect(next.notice).toBeNull();
+  });
+});
+
+describe('saving through a dropped connection', () => {
+  it('reopens the database and saves the main copy', async () => {
+    local.quota = 0;
+    const r = repo();
+    await r.save(sampleData());
+    await dropConnection(r);
+    const changed = sampleData();
+    changed.program.name = 'After';
+    await r.save(changed);
+    expect(await primaryName()).toBe('After');
+  });
+
+  it('does not fail when the second copy was written', async () => {
+    const r = new Repository(idb, local);
+    await r.save(sampleData());
+    const inner = r as unknown as Internals;
+    inner.db = async () =>
+      ({
+        transaction: () => {
+          throw new DOMException('lost', 'InvalidStateError');
+        },
+        close: () => undefined,
+      }) as unknown as IDBDatabase;
+    const changed = sampleData();
+    changed.program.name = 'Mirror only';
+    await expect(r.save(changed)).resolves.toBeUndefined();
+    expect((await repo().load()).data?.program.name).toBe('Mirror only');
   });
 });
 

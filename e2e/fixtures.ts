@@ -4,6 +4,7 @@
  */
 
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { defaultData } from '../src/domain/defaults';
 import type { AppData } from '../src/domain/types';
 
 const DATA_KEY = 'fivefold-data';
@@ -16,6 +17,11 @@ export interface OpenOptions {
   seed?: AppData;
   /** Leave the install guide showing, as on a first visit in Safari. */
   showInstallGuide?: boolean;
+  /**
+   * Start as a brand-new install, with first-run setup showing. Otherwise a test without a
+   * seed starts from the default program with setup already out of the way.
+   */
+  firstRun?: boolean;
 }
 
 export class App {
@@ -28,7 +34,8 @@ export class App {
     page.on('pageerror', (e) => this.errors.push(e.message));
   }
 
-  async open({ seed, showInstallGuide = false }: OpenOptions = {}): Promise<void> {
+  async open({ seed, showInstallGuide = false, firstRun = false }: OpenOptions = {}): Promise<void> {
+    const data = seed ?? (firstRun ? null : defaultData('kg'));
     await this.page.addInitScript(
       ([dataKey, guideKey, data, hideGuide]) => {
         // Only on the first load, so reloads see what the app saved.
@@ -37,7 +44,7 @@ export class App {
         if (hideGuide) localStorage.setItem(guideKey, '1');
         if (data) localStorage.setItem(dataKey, data);
       },
-      [DATA_KEY, INSTALL_GUIDE_KEY, seed ? JSON.stringify(seed) : null, !showInstallGuide] as const,
+      [DATA_KEY, INSTALL_GUIDE_KEY, data ? JSON.stringify(data) : null, !showInstallGuide] as const,
     );
     await this.page.goto('./');
   }

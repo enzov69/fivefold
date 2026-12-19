@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeNotice } from '../../src/state/notices';
 import { direction } from '../../src/ui/components/Trend';
-import { restTiming } from '../../src/ui/hooks/useRestAlerts';
+import { readyAlertAt, restTiming } from '../../src/ui/hooks/useRestAlerts';
 
 describe('notices', () => {
   it('never hides a more important notice behind a lesser one', () => {
@@ -34,5 +34,15 @@ describe('rest timing', () => {
   });
   it('has no "get ready" alert for short rests', () => {
     expect(restTiming({ ...rest, duration: 90 }, 60_000).sinceAlert).toBeNull();
+  });
+  it('plays the "get ready" alert when the setting says, or not at all', () => {
+    expect(readyAlertAt(180, 30)).toBe(150);
+    expect(readyAlertAt(180, 90)).toBe(90);
+    expect(readyAlertAt(180, 0)).toBeNull();
+    expect(readyAlertAt(120, 180)).toBeNull();
+    expect(restTiming(rest, 125_000, 30)).toMatchObject({ sinceAlert: null });
+    expect(restTiming(rest, 155_000, 30)).toMatchObject({ sinceAlert: 5 });
+    expect(restTiming(rest, 95_000, 90)).toMatchObject({ sinceAlert: 5 });
+    expect(restTiming(rest, 170_000, 0)).toMatchObject({ sinceAlert: null });
   });
 });

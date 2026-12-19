@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { Repository, STORAGE_KEYS } from '../../src/data/repository';
+import { defaultData } from '../../src/domain/defaults';
 import { LIMITS } from '../../src/domain/limits';
 import type { AppData, Lift } from '../../src/domain/types';
 import { validateData } from '../../src/domain/validate';
@@ -52,7 +53,7 @@ describe('workout flow', () => {
     store.startWorkout();
     store.tapSet(0, 0);
     await store.flush();
-    const again = await Store.open(new Repository(env.idb, env.local));
+    const again = await Store.open(new Repository(env.idb, env.local), () => env.clock.now);
     expect(again.workoutOpen).toBe(true);
     expect(again.data.active?.lifts[0]?.sets[0]).toBe(5);
   });
@@ -92,8 +93,8 @@ describe('workout flow', () => {
     store.setReps(0, 2, 3);
     expect(active(store).lifts[0]?.sets).toEqual([null, null, 3, null, null]);
     expect(active(store).rest?.kind).toBe('miss');
-    store.setReps(0, 2, 99);
-    expect(active(store).lifts[0]?.sets[2]).toBe(LIMITS.reps.max);
+    store.setReps(0, 2, 999);
+    expect(active(store).lifts[0]?.sets[2]).toBe(LIMITS.loggedReps.max);
     store.setReps(0, 9, 5);
     store.setReps(9, 0, 5);
     expect(
@@ -149,6 +150,15 @@ describe('workout flow', () => {
     expect(store.data.lifts.map((l) => l.weight)).toEqual(before);
   });
 
+  it('adds 30 s from now when the rest is already over', async () => {
+    const { store, env } = await openStore();
+    store.startWorkout();
+    store.tapSet(0, 0); // 3:00 rest
+    env.clock.now += 200_000; // 20 s past the end
+    store.extendRest();
+    expect(active(store).rest?.duration).toBe(230);
+  });
+
   it('ignores workout actions when no workout is open', async () => {
     const { store } = await openStore();
     const before = store.data;
@@ -179,14 +189,16 @@ describe('history', () => {
 });
 
 describe('breaks and reminders', () => {
-  it('offers a deload after two weeks off, and applies or dismisses it', async () => {
+  it('offers a deload after a week off, and applies or dismisses it', async () => {
     const { store, env } = await openStore();
     store.updateLift({ ...liftNamed(store, 'Squat'), weight: 100 });
     store.startWorkout();
     store.finishWorkout();
-    env.clock.now += 13 * DAY;
+    env.clock.now += 6 * DAY;
     expect(store.breakInfo).toBeNull();
-    env.clock.now += 7 * DAY;
+    env.clock.now += 1 * DAY;
+    expect(store.breakInfo).toEqual({ daysOff: 7, percent: 5 });
+    env.clock.now += 13 * DAY;
     expect(store.breakInfo).toEqual({ daysOff: 20, percent: 10 });
     store.applyBreakDeload(10);
     expect(liftNamed(store, 'Squat').weight).toBe(90);
@@ -353,11 +365,67 @@ describe('units', () => {
     expect(store.data.bodyWeights[0]?.weight).toBeCloseTo(74.6, 4);
   });
 
+  it('switching to kg and straight back keeps every standard pound weight', async () => {
+    const env = testEnv();
+    await env.repository.save(defaultData('lb'));
+    const { store } = await openStore(env);
+    const weights = [45, 65, 95, 115, 135, 155, 185, 205, 225, 275, 315, 405];
+    for (const weight of weights) {
+      store.updateLift({ ...liftNamed(store, 'Squat'), weight });
+      store.updateSettings({ plates: [45, 25, 10, 5, 2.5, 1.25] });
+      store.startWorkout();
+      store.changeUnit('kg');
+      store.changeUnit('lb');
+      expect(liftNamed(store, 'Squat').weight, `${weight} lb`).toBe(weight);
+      expect(active(store).lifts[0]?.weight).toBe(weight);
+      expect(store.settings.plates).toEqual([45, 25, 10, 5, 2.5, 1.25]);
+      store.discardWorkout();
+    }
+  });
+
+  it('switching to lb and straight back keeps every standard kilogram weight', async () => {
+    const { store } = await openStore();
+    for (const weight of [20, 40, 60, 62.5, 80, 100, 102.5, 142.5, 180]) {
+      store.updateLift({ ...liftNamed(store, 'Deadlift'), weight, increment: 2.5 });
+      store.changeUnit('lb');
+      store.changeUnit('kg');
+      expect(liftNamed(store, 'Deadlift'), `${weight} kg`).toMatchObject({ weight, increment: 2.5, barWeight: 20 });
+    }
+  });
+
+  it('converts a lift changed after the switch as usual', async () => {
+    const { store } = await openStore();
+    store.changeUnit('lb');
+    store.updateLift({ ...liftNamed(store, 'Squat'), weight: 135 });
+    store.changeUnit('kg');
+    expect(liftNamed(store, 'Squat').weight).toBe(60);
+    expect(liftNamed(store, 'Bench Press').weight).toBe(20);
+  });
+
   it('keeps today’s weights in step with the program when switching mid-workout', async () => {
     const { store } = await openStore();
     store.startWorkout();
     store.changeUnit('lb');
     expect(active(store).lifts[0]?.weight).toBe(liftNamed(store, 'Squat').weight);
+  });
+});
+
+describe('screen', () => {
+  it('stays on for the whole workout, minimised or not', async () => {
+    const { store } = await openStore();
+    expect(store.keepScreenAwake).toBe(false);
+    store.startWorkout();
+    expect(store.keepScreenAwake).toBe(true);
+    store.closeWorkout();
+    expect(store.workoutOpen).toBe(false);
+    expect(store.keepScreenAwake).toBe(true);
+    store.updateSettings({ keepScreenOn: false });
+    expect(store.keepScreenAwake).toBe(false);
+    store.updateSettings({ keepScreenOn: true });
+    store.startWorkout();
+    logAll(store);
+    store.finishWorkout();
+    expect(store.keepScreenAwake).toBe(false);
   });
 });
 
@@ -392,6 +460,29 @@ describe('saving', () => {
     expect(backup?.workouts).toBe(1);
     const copy = await env.repository.readBackup(backup?.key ?? '');
     expect(copy?.program.name).not.toBe('Changed');
+  });
+
+  it('writes the second copy as soon as it is asked to save (the app being hidden)', async () => {
+    const { store, env } = await openStore();
+    await store.flush();
+    store.startWorkout();
+    store.tapSet(0, 0);
+    void store.flush(); // what hiding the app does; there may be no later chance to finish
+    const mirror = JSON.parse(env.local.getItem(STORAGE_KEYS.mirror) ?? 'null') as AppData;
+    expect(mirror.active?.lifts[0]?.sets[0]).toBe(5);
+    await store.flush();
+  });
+
+  it('keeps saving while a daily backup hangs', async () => {
+    const { store, env } = await openStore();
+    env.repository.makeDailyBackup = () => new Promise<void>(() => undefined);
+    env.clock.now += DAY;
+    store.setProgramName('First');
+    await store.flush();
+    store.setProgramName('Second');
+    await store.flush();
+    const reloaded = await new Repository(env.idb, new MemoryStorage()).load();
+    expect(reloaded.data?.program.name).toBe('Second');
   });
 
   it('writes the recovered copy back, so recovery happens once', async () => {
@@ -458,6 +549,26 @@ describe('restore', () => {
     local.broken = true;
     await expect(store.restore(sampleData())).rejects.toThrow();
     expect(store.data).toBe(before);
+  });
+
+  it('saves the previous data again after a failed restore, so it is what loads next time', async () => {
+    const { store, env } = await openStore();
+    store.setProgramName('Mine');
+    await store.flush();
+    const realSave = env.repository.save.bind(env.repository);
+    // The restored data reaches storage, but the save still reports a failure.
+    env.repository.save = async (data) => {
+      env.repository.save = realSave;
+      await realSave(data);
+      throw new Error('Save was interrupted.');
+    };
+    const incoming = sampleData();
+    incoming.program.name = 'Restored';
+    await expect(store.restore(incoming)).rejects.toThrow();
+    expect(store.data.program.name).toBe('Mine');
+    await store.flush();
+    const reopened = await Store.open(new Repository(env.idb, env.local));
+    expect(reopened.data.program.name).toBe('Mine');
   });
 
   it('closes an open workout screen', async () => {

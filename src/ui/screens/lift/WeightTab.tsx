@@ -2,11 +2,13 @@ import { useStore } from '../../../app/context';
 import { WARMUP_LABELS } from '../../../content/coaching';
 import { LIMITS } from '../../../domain/limits';
 import type { Lift, WarmupStyle } from '../../../domain/types';
-import { formatWeight, plural } from '../../../lib/format';
+import { formatWeight, mmss, plural } from '../../../lib/format';
 import { clean, tidy } from '../../../lib/numbers';
-import { NumberField, NumberRow, StepperRow } from '../../components/controls';
-import { Card, Footnote, SectionTitle } from '../../components/layout';
+import { NumberField, NumberRow, Stepper, StepperRow } from '../../components/controls';
+import { useDialog } from '../../components/Dialog';
+import { ActionRow, Card, Footnote, SectionTitle } from '../../components/layout';
 import { PlateBar } from '../../components/PlateBar';
+import { REST_RANGES, REST_STEP } from '../settings/SettingsScreen';
 
 const WARMUP_STYLES = Object.keys(WARMUP_LABELS) as WarmupStyle[];
 
@@ -51,7 +53,7 @@ export function WeightTab({ lift }: { lift: Lift }) {
           </button>
         </div>
         <div class="center muted small spaced">
-          {unit} · {lift.sets} sets of {lift.reps}
+          {lift.sets} × {lift.reps} · {unit}
         </div>
         <PlateBar total={lift.weight} bar={lift.barWeight} plates={plates} unit={unit} />
         {today && (
@@ -84,7 +86,7 @@ export function WeightTab({ lift }: { lift: Lift }) {
       <SectionTitle>Progression</SectionTitle>
       <div class="list">
         <NumberRow
-          label="Add after a good workout"
+          label="Increment"
           value={lift.increment}
           unit={unit}
           max={LIMITS.weight.max}
@@ -98,15 +100,15 @@ export function WeightTab({ lift }: { lift: Lift }) {
           onChange={(v) => set({ incrementEvery: v })}
         />
         <StepperRow
-          label="Lower weight after misses"
+          label="Deload after"
           value={lift.deloadAfter}
           min={LIMITS.deloadAfter.min}
           max={LIMITS.deloadAfter.max}
-          display={lift.deloadAfter === 0 ? 'Never' : `${lift.deloadAfter} in a row`}
+          display={lift.deloadAfter === 0 ? 'Never' : `${lift.deloadAfter} misses`}
           onChange={(v) => set({ deloadAfter: v })}
         />
         <StepperRow
-          label="Lower by"
+          label="Deload by"
           value={lift.deloadPercent}
           min={LIMITS.deloadPercent.min}
           max={LIMITS.deloadPercent.max}
@@ -145,8 +147,96 @@ export function WeightTab({ lift }: { lift: Lift }) {
           </select>
         </label>
       </div>
-      <Footnote>"Start at floor height" suits deadlifts and rows, where an empty bar sits too low.</Footnote>
+      <Footnote>"{WARMUP_LABELS.fromFloor}" suits deadlifts and rows, where an empty bar sits too low.</Footnote>
+
+      <RestSection lift={lift} />
     </>
+  );
+}
+
+/** This exercise's own rest times, or the Settings defaults. */
+function RestSection({ lift }: { lift: Lift }) {
+  const store = useStore();
+  const dialog = useDialog();
+  const { settings } = store;
+  const set = (change: Partial<Lift>) => store.updateLift({ ...lift, ...change });
+  const custom = lift.restSuccess !== undefined || lift.restFail !== undefined;
+  const others = store.data.lifts.length - 1;
+
+  const applyToAll = async () => {
+    const ok = await dialog.confirm({
+      title: 'Use these rest times for every exercise?',
+      message: custom
+        ? `All ${plural(others + 1, 'exercise')} will rest ${mmss(lift.restSuccess ?? settings.restSuccess)} after a good set and ${mmss(lift.restFail ?? settings.restFail)} after a missed set.`
+        : 'Every exercise will go back to the default rest times from Settings.',
+      confirm: 'Apply to all',
+    });
+    if (ok) store.applyRestToAllLifts(lift.id);
+  };
+
+  return (
+    <>
+      <SectionTitle>Rest</SectionTitle>
+      <div class="list">
+        <RestRow
+          label="After a good set"
+          spoken="Rest after a good set"
+          value={lift.restSuccess}
+          fallback={settings.restSuccess}
+          range={REST_RANGES.restSuccess}
+          onChange={(v) => set({ restSuccess: v })}
+        />
+        <RestRow
+          label="After a missed set"
+          spoken="Rest after a missed set"
+          value={lift.restFail}
+          fallback={settings.restFail}
+          range={REST_RANGES.restFail}
+          onChange={(v) => set({ restFail: v })}
+        />
+        {others > 0 && <ActionRow label="Apply to all exercises" onClick={applyToAll} />}
+      </div>
+      <Footnote>Heavier lifts often need longer. Without a time of its own, an exercise uses the defaults in Settings.</Footnote>
+    </>
+  );
+}
+
+function RestRow({
+  label,
+  spoken,
+  value,
+  fallback,
+  range,
+  onChange,
+}: {
+  label: string;
+  /** The full name for screen readers ("Rest after a good set"). */
+  spoken: string;
+  /** This exercise's own time, if it has one. */
+  value: number | undefined;
+  /** The Settings default. */
+  fallback: number;
+  range: { min: number; max: number };
+  onChange: (v: number | undefined) => void;
+}) {
+  const shown = value ?? fallback;
+  return (
+    <div class="row rest-row">
+      <span class="grow">
+        {label}
+        {value === undefined ? (
+          <span class="row-sub">Default from Settings</span>
+        ) : (
+          <button type="button" class="row-sub link-sub" onClick={() => onChange(undefined)}>
+            Use default ({mmss(fallback)})
+          </button>
+        )}
+      </span>
+      <span class={value === undefined ? 'value' : 'value custom'} aria-live="polite">
+        {mmss(shown)}
+      </span>
+      <Stepper label={spoken} value={shown} min={range.min} max={range.max} step={REST_STEP} onChange={(v) => onChange(v)} />
+    </div>
   );
 }
 

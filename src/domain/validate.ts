@@ -8,6 +8,7 @@
  */
 
 import { LIMITS } from './limits';
+import { normalizeSetWeights } from './sets';
 import type {
   AppData,
   BodyWeightEntry,
@@ -105,7 +106,7 @@ const STREAK: Range = { min: 0, max: 10_000 };
 function validLift(v: unknown, i: number): Lift {
   const o = obj(v, `Exercise ${i + 1}`);
   const name = str(o.name, `Exercise ${i + 1} name`, undefined, LIMITS.nameLength).trim() || 'Exercise';
-  return {
+  const lift: Lift = {
     id: id(o.id, `Exercise ${i + 1} id`),
     name,
     weight: num(o.weight, `${name} weight`, WEIGHT),
@@ -124,6 +125,10 @@ function validLift(v: unknown, i: number): Lift {
     failStreak: int(o.failStreak, `${name} miss streak`, STREAK, 0),
     deloads: int(o.deloads, `${name} deload count`, STREAK, 0),
   };
+  // Optional per-exercise rest; left out when absent so the Settings default applies.
+  if (o.restSuccess != null) lift.restSuccess = int(o.restSuccess, `${name} rest after a good set`, LIMITS.restSeconds);
+  if (o.restFail != null) lift.restFail = int(o.restFail, `${name} rest after a missed set`, LIMITS.restSeconds);
+  return lift;
 }
 
 function validSessionLift(v: unknown, what: string): SessionLift {
@@ -131,7 +136,7 @@ function validSessionLift(v: unknown, what: string): SessionLift {
   const sets = arr(o.sets, `${what} sets`, LIMITS.sets.max, true).map((s) =>
     s === null || s === undefined ? null : int(s, `${what} reps`, { min: 0, max: 100 }),
   );
-  return {
+  const entry: SessionLift = {
     id: id(o.id, `${what} id`),
     liftId: id(o.liftId, `${what} exercise`),
     name: str(o.name, `${what} name`, 'Exercise', LIMITS.nameLength),
@@ -142,6 +147,16 @@ function validSessionLift(v: unknown, what: string): SessionLift {
       ...new Set(arr(o.warmupsDone ?? [], `${what} warmups`, 20, true).map((x) => int(x, `${what} warmup`, { min: 0, max: 20 }))),
     ],
   };
+  if (o.skipped === true) entry.skipped = true;
+  // Format 3+: per-set weights. Left out entirely when no set differs, so older data reads unchanged.
+  if (o.setWeights != null) {
+    const raw = arr(o.setWeights, `${what} set weights`, LIMITS.sets.max, true).map((w) =>
+      w === null || w === undefined ? null : num(w, `${what} set weight`, WEIGHT),
+    );
+    const setWeights = normalizeSetWeights({ ...entry, setWeights: raw });
+    if (setWeights) entry.setWeights = setWeights;
+  }
+  return entry;
 }
 
 const LEGACY_REST_LABELS: Record<string, RestKind> = { Rest: 'work', 'Longer rest': 'miss', 'Warmup rest': 'warmup' };
@@ -205,7 +220,7 @@ function validOutcomes(v: unknown, what: string): LiftOutcome[] | null {
 function validSession(v: unknown, i: number): Session {
   const what = `Workout ${i + 1}`;
   const o = obj(v, what);
-  return {
+  const session: Session = {
     id: id(o.id, `${what} id`),
     workoutId: str(o.workoutId, `${what} template`, '', 100),
     workoutName: str(o.workoutName, `${what} name`, 'Workout', LIMITS.nameLength),
@@ -218,6 +233,9 @@ function validSession(v: unknown, i: number): Session {
     rest: validRest(o.rest, what),
     outcome: validOutcomes(o.outcome, `${what} summary`),
   };
+  // Format 3+: when a set was last logged (missing before; left out when absent).
+  if (o.lastSetAt != null) session.lastSetAt = num(o.lastSetAt, `${what} last set time`, TIME);
+  return session;
 }
 
 function validSettings(v: unknown): Settings {
@@ -233,6 +251,7 @@ function validSettings(v: unknown): Settings {
     restSuccess: int(s.restSuccess, 'Rest after a full set', LIMITS.restSeconds, 180),
     restFail: int(s.restFail, 'Rest after missed reps', LIMITS.restSeconds, 300),
     restWarmup: int(s.restWarmup, 'Rest after warmups', LIMITS.restSeconds, 90),
+    restReminder: int(s.restReminder, 'Rest reminder', LIMITS.restReminder, 60),
     warmupsEnabled: bool(s.warmupsEnabled, true),
     keepScreenOn: bool(s.keepScreenOn, true),
     sounds: bool(s.sounds, true),
@@ -255,7 +274,7 @@ function validProgram(v: unknown, liftIds: ReadonlySet<string>): Program {
   });
   if (workouts.length === 0) throw new ValidationError('The program has no workouts.');
   const nextIndex = int(p.nextIndex, 'Next workout', { min: 0, max: LIMITS.workouts }, 0);
-  return {
+  const program: Program = {
     name: str(p.name, 'Program name', 'Fivefold 5×5', LIMITS.nameLength),
     workouts: uniqueBy(workouts, (w) => w.id),
     trainingDays: [
@@ -263,6 +282,11 @@ function validProgram(v: unknown, liftIds: ReadonlySet<string>): Program {
     ].sort((a, b) => a - b),
     nextIndex: nextIndex < workouts.length ? nextIndex : 0,
   };
+  // Optional: the day the next workout was moved to. Anything unusable is dropped, not refused.
+  if (typeof p.nextDate === 'number' && Number.isFinite(p.nextDate) && p.nextDate > 0 && p.nextDate <= LIMITS.time) {
+    program.nextDate = p.nextDate;
+  }
+  return program;
 }
 
 function validBodyWeight(v: unknown, i: number): BodyWeightEntry {
@@ -274,6 +298,11 @@ function validBodyWeight(v: unknown, i: number): BodyWeightEntry {
   };
 }
 
+/**
+ * Reads any supported format and returns the current one. Migrations:
+ * - 1 → 2: legacy rest labels and text results are converted where they're read.
+ * - 2 → 3: nothing to convert; per-set weights and last-set times are optional and simply absent.
+ */
 export function validateData(input: unknown): AppData {
   const o = obj(input, 'The file');
   const schemaVersion = int(o.schemaVersion, 'Format version', { min: 0, max: 1e6 });
@@ -286,7 +315,7 @@ export function validateData(input: unknown): AppData {
   const bodyWeights = uniqueBy(arr(o.bodyWeights ?? [], 'Body weights').map(validBodyWeight), (b) => b.id).sort(
     (a, b) => a.date - b.date,
   );
-  return {
+  const data: AppData = {
     schemaVersion: CURRENT_SCHEMA,
     settings: validSettings(o.settings),
     lifts,
@@ -297,4 +326,7 @@ export function validateData(input: unknown): AppData {
     breakPromptHandledFor: o.breakPromptHandledFor == null ? null : str(o.breakPromptHandledFor, 'Break marker', '', 100),
     savedAt: num(o.savedAt, 'Save time', TIME, 0),
   };
+  // Optional: only an explicit boolean is kept; absent (older data) counts as set up.
+  if (typeof o.setupDone === 'boolean') data.setupDone = o.setupDone;
+  return data;
 }

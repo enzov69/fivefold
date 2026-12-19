@@ -21,9 +21,36 @@ export function unlockAudio(): void {
   }
 }
 
+/**
+ * Unlocks (and after a phone call or Siri, resumes) sound on every tap anywhere in the app.
+ * iOS accepts a touch starting (pointerdown) for some versions and only a completed tap
+ * (click) for others, so both are used. Returns a function that stops listening.
+ */
+export function unlockAudioOnTaps(target: EventTarget): () => void {
+  const options = { capture: true, passive: true };
+  for (const type of ['pointerdown', 'click']) target.addEventListener(type, unlockAudio, options);
+  return () => {
+    for (const type of ['pointerdown', 'click']) target.removeEventListener(type, unlockAudio, options);
+  };
+}
+
 export function beep(cue: Cue): void {
   const ctx = context;
-  if (ctx?.state !== 'running') return;
+  if (!ctx || ctx.state === 'closed') return;
+  if (ctx.state === 'running') {
+    play(ctx, cue);
+    return;
+  }
+  // Suspended, or "interrupted" by a call or another app's audio on iOS: try to resume first.
+  void ctx
+    .resume()
+    .then(() => {
+      if (ctx.state === 'running') play(ctx, cue);
+    })
+    .catch(() => undefined);
+}
+
+function play(ctx: AudioContext, cue: Cue): void {
   const t0 = ctx.currentTime;
   TONES[cue].forEach((frequency, i) => {
     const osc = ctx.createOscillator();

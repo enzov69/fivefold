@@ -27,6 +27,10 @@ export interface Lift {
   successStreak: number;
   failStreak: number;
   deloads: number;
+  /** Rest after a full set, in seconds, for this exercise only. Absent = the Settings default. */
+  restSuccess?: number;
+  /** Rest after a missed set, in seconds, for this exercise only. Absent = the Settings default. */
+  restFail?: number;
 }
 
 export interface WorkoutTemplate {
@@ -42,6 +46,11 @@ export interface Program {
   /** Weekdays: 0 = Sunday … 6 = Saturday. */
   trainingDays: number[];
   nextIndex: number;
+  /**
+   * The day the next workout was moved to (local midnight, ms). Absent = the next training day.
+   * Cleared when a workout is finished.
+   */
+  nextDate?: number;
 }
 
 export interface SessionLift {
@@ -52,8 +61,15 @@ export interface SessionLift {
   targetReps: number;
   /** Reps per set; null = not logged yet. */
   sets: (number | null)[];
+  /**
+   * Weight of each set when it differs from `weight` (e.g. a lighter back-off set);
+   * null or missing = the work weight. Absent when every set is at the work weight.
+   */
+  setWeights?: (number | null)[];
   /** Indices of warmup sets ticked off. */
   warmupsDone: number[];
+  /** Skipped for this workout: no progression, the weight stays. Absent = not skipped. */
+  skipped?: boolean;
 }
 
 /** Why a rest started; decides its length. */
@@ -92,6 +108,8 @@ export interface Session {
   note: string;
   rest: RestState | null;
   outcome: LiftOutcome[] | null;
+  /** When a set was last logged. Missing in data from before format 3. */
+  lastSetAt?: number;
 }
 
 export interface BodyWeightEntry {
@@ -106,6 +124,8 @@ export interface Settings {
   restSuccess: number;
   restFail: number;
   restWarmup: number;
+  /** Seconds before the end of a rest that the "get ready" beep plays; 0 = no early beep. */
+  restReminder: number;
   warmupsEnabled: boolean;
   keepScreenOn: boolean;
   sounds: boolean;
@@ -125,6 +145,11 @@ export interface AppData {
   bodyWeights: BodyWeightEntry[];
   /** The last workout before a break whose "welcome back" prompt was handled. */
   breakPromptHandledFor: string | null;
+  /**
+   * false on a new install until first-run setup is finished or skipped. Absent in data from
+   * before setup existed, which counts as done: people with data never see setup.
+   */
+  setupDone?: boolean;
   /** When this copy was saved; used to pick the newer of the two stored copies. */
   savedAt: number;
 }
@@ -133,5 +158,11 @@ export interface AppData {
  * Version of the stored format. Bump it when the shape changes and teach `validateData`
  * to read the older shape.
  * 1 → 2: rest `label` became `kind`; workout results became structured outcomes.
+ * 2 → 3: optional per-set weights (`SessionLift.setWeights`) and `Session.lastSetAt`.
+ *        Both are optional, so older data reads unchanged.
+ * Still 3, with more optional fields: per-exercise rest (`Lift.restSuccess`/`restFail`),
+ * skipped exercises (`SessionLift.skipped`) and `Settings.restReminder` (absent = 60 s).
+ * Older data reads unchanged, so no bump was needed.
+ * Still 3: optional `AppData.setupDone` and `Program.nextDate` read unchanged when absent.
  */
-export const CURRENT_SCHEMA = 2;
+export const CURRENT_SCHEMA = 3;

@@ -11,11 +11,33 @@ import { LIMITS } from '../domain/limits';
 import { loadingStep } from '../domain/plates';
 import { afterBreak, breakDeloadPercent, nextReps } from '../domain/progression';
 import { type LiftEntry, lastEntry, liftEntries, type Upcoming, upcomingWorkouts } from '../domain/schedule';
-import { allSetsLogged, applySession, newSession, resizeSets, restAfterSet, unloggedSets } from '../domain/session';
-import type { AppData, Lift, LiftOutcome, Outcome, Session, SessionLift, Settings, WeightUnit } from '../domain/types';
+import {
+  allSetsLogged,
+  applySession,
+  forgottenWorkout,
+  newEntry,
+  newSession,
+  resizeSets,
+  restAfterSet,
+  setSetWeight,
+  unloggedSets,
+} from '../domain/session';
+import { normalizeSetWeights } from '../domain/sets';
+import { beginnerStart } from '../domain/setup';
+import type {
+  AppData,
+  Lift,
+  LiftOutcome,
+  Outcome,
+  Session,
+  SessionLift,
+  Settings,
+  WeightUnit,
+  WorkoutTemplate,
+} from '../domain/types';
 import { convert, UNITS } from '../domain/units';
 import { validateData } from '../domain/validate';
-import { DAY_MS, daysBetween } from '../lib/dates';
+import { DAY_MS, daysBetween, startOfDay } from '../lib/dates';
 import { clamp, clampInt, roundNearest, tidy } from '../lib/numbers';
 import { mergeNotice, NOTICES, type Notice, type NoticeLevel } from './notices';
 
@@ -23,6 +45,28 @@ export interface BreakInfo {
   daysOff: number;
   percent: number;
 }
+
+/** Whether a change made during a workout is for today only or also saved to the program. */
+export type ChangeScope = 'today' | 'program';
+/** One lift's weight before and after a change, for previews. */
+export interface WeightChange {
+  liftId: string;
+  name: string;
+  from: number;
+  to: number;
+}
+
+/** What first-run setup chose. Anything left out keeps the default. */
+export interface SetupChoices {
+  unit?: WeightUnit;
+  barWeight?: number;
+  /** Starting weight per lift id. Without it, lifts start at the light defaults for the chosen bar. */
+  weights?: Readonly<Record<string, number>>;
+  trainingDays?: readonly number[];
+}
+
+/** How far ahead the next workout can be moved. */
+export const MOVE_DAYS_AHEAD = 13;
 
 export interface FinishPreview {
   outcome: LiftOutcome;
@@ -37,6 +81,16 @@ const precise = (v: number) => Math.round(v * 1e6) / 1e6;
 
 type Listener = () => void;
 
+/** The parts of a lift a unit switch rounds. */
+type LiftLoad = Pick<Lift, 'weight' | 'barWeight' | 'increment'>;
+
+/** What the last unit switch changed, so switching straight back can undo its rounding. */
+interface UnitSwitch {
+  to: WeightUnit;
+  lifts: Map<string, { before: LiftLoad; after: LiftLoad }>;
+  plates: { before: number[]; after: number[] };
+}
+
 export class Store {
   data: AppData;
   notice: Notice | null = null;
@@ -48,7 +102,12 @@ export class Store {
   private readonly listeners = new Set<Listener>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> = Promise.resolve();
+  /** Daily backups, written one after another and separately from saves. */
+  private backingUp: Promise<void> = Promise.resolve();
   private dirty = false;
+  /** Set when the saved data couldn't be read: saving now could overwrite it, so nothing is saved. */
+  private readOnly: string | null = null;
+  private lastUnitSwitch: UnitSwitch | null = null;
   /** The data as last written; the day's backup is a copy of this, taken before the day's first save. */
   private lastSaved: AppData | null;
 
@@ -64,15 +123,18 @@ export class Store {
 
   static async open(repository: Repository, now: () => number = Date.now): Promise<Store> {
     const loaded = await repository.load();
-    const store = new Store(repository, loaded.data ?? defaultData(), now);
+    // A new install starts with first-run setup; data from before setup existed never does.
+    const store = new Store(repository, loaded.data ?? { ...defaultData(), setupDone: false }, now);
     if (!(await repository.available())) store.showNotice('info', NOTICES.limitedStorage);
-    if (loaded.problem) store.showNotice('recovery', loaded.problem);
+    if (loaded.problem) store.showNotice(loaded.readOnly ? 'error' : 'recovery', loaded.problem);
+    if (loaded.readOnly) store.readOnly = loaded.problem ?? 'Your saved data could not be read.';
     // Write fresh data, or the recovered copy so the problem isn't met again next time.
-    if (!loaded.data || loaded.problem) {
+    else if (!loaded.data || loaded.problem) {
       store.lastSaved = loaded.data;
       store.dirty = true;
       await store.flush();
     }
+    store.endForgottenWorkout();
     // iOS can close the app between sets; reopen straight into the workout.
     store.workoutOpen = store.data.active !== null;
     return store;
@@ -125,6 +187,7 @@ export class Store {
   /** Saves now if anything changed. Never rejects: a failure is shown as a notice and retried on the next save. */
   flush(): Promise<void> {
     return this.persist().catch((err: unknown) => {
+      if (this.readOnly) return; // the notice from opening already says so
       this.showNotice('error', NOTICES.saveFailed(err instanceof Error ? err.message : 'unknown error'));
     });
   }
@@ -136,22 +199,27 @@ export class Store {
       this.saveTimer = null;
     }
     if (!this.dirty) return this.saving;
+    if (this.readOnly) return Promise.reject(new Error("your saved data couldn't be read, so it was left untouched"));
     this.dirty = false;
     const snapshot = this.data;
     const previous = this.lastSaved;
-    const run = this.saving.then(async () => {
-      // A failed backup must not be reported as a failed save.
-      if (previous) await this.repository.makeDailyBackup(previous, this.now()).catch(() => undefined);
-      try {
-        await this.repository.save(snapshot);
-      } catch (err) {
+    // Save straight away: the second copy is written before this returns, so hiding the app
+    // saves at once. The database keeps writes in the order they were started.
+    const run = this.repository.save(snapshot).then(
+      () => {
+        this.lastSaved = snapshot;
+      },
+      (err: unknown) => {
         this.dirty = true;
         throw err;
-      }
-      this.lastSaved = snapshot;
-    });
-    // Later saves queue behind this one whether or not it succeeds.
-    this.saving = run.catch(() => undefined);
+      },
+    );
+    // The day's backup runs alongside; a slow or failed backup never holds up or fails a save.
+    if (previous) {
+      const now = this.now();
+      this.backingUp = this.backingUp.then(() => this.repository.makeDailyBackup(previous, now)).catch(() => undefined);
+    }
+    this.saving = Promise.allSettled([this.saving, run]).then(() => undefined);
     return run;
   }
 
@@ -196,6 +264,43 @@ export class Store {
     return percent > 0 ? { daysOff, percent } : null;
   }
 
+  /** Distinct lifts in the program, in the order they first appear. */
+  get programLifts(): Lift[] {
+    const seen = new Set<string>();
+    const out: Lift[] = [];
+    for (const w of this.data.program.workouts) {
+      for (const id of w.liftIds) {
+        const lift = this.lift(id);
+        if (lift && !seen.has(id)) {
+          seen.add(id);
+          out.push(lift);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** What a break deload of `percent` would do to each lift in the program. */
+  previewBreakDeload(percent: number): WeightChange[] {
+    const plates = this.data.settings.plates;
+    return this.programLifts.map((l) => ({
+      liftId: l.id,
+      name: l.name,
+      from: l.weight,
+      to: afterBreak(l, percent, plates).weight,
+    }));
+  }
+
+  /** First-run setup shows on a new install until it's finished or skipped, and never once there's history. */
+  get needsSetup(): boolean {
+    return this.data.setupDone === false && this.data.history.length === 0 && this.data.active === null;
+  }
+
+  /** Keep the screen on while a workout is under way, even minimised, so the rest timer stays in view. */
+  get keepScreenAwake(): boolean {
+    return this.data.active !== null && this.data.settings.keepScreenOn;
+  }
+
   get needsExportReminder(): boolean {
     const last = this.data.settings.lastExportAt;
     return (
@@ -224,6 +329,7 @@ export class Store {
         deloadPercent: clamp(updated.deloadPercent, LIMITS.deloadPercent.min, LIMITS.deloadPercent.max),
         cues: updated.cues.slice(0, LIMITS.cues).map((c) => c.slice(0, LIMITS.cueLength)),
       };
+      setRestOverrides(lift, updated);
       d.lifts[i] = lift;
       // Keep an open workout in step with edits to this exercise.
       for (const e of d.active?.lifts ?? []) {
@@ -239,7 +345,76 @@ export class Store {
     });
   }
 
+  /** Sets several lifts' working weights at once (e.g. adjusting the next workout). */
+  setLiftWeights(weights: Readonly<Record<string, number>>): void {
+    this.mutate((d) => {
+      for (const lift of d.lifts) {
+        const w = weights[lift.id];
+        if (w === undefined || !Number.isFinite(w)) continue;
+        const weight = tidy(clamp(w, LIMITS.weight.min, LIMITS.weight.max));
+        if (weight === lift.weight) continue;
+        lift.weight = weight;
+        for (const e of d.active?.lifts ?? []) {
+          if (e.liftId !== lift.id) continue;
+          e.weight = weight;
+          e.warmupsDone = [];
+        }
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- first-run setup
+
+  /** Applies first-run setup and marks it done. Called with nothing, it just skips setup. */
+  completeSetup(choices: SetupChoices = {}): void {
+    if (choices.unit && choices.unit !== this.unit) this.changeUnit(choices.unit);
+    const unit = this.unit;
+    this.mutate((d) => {
+      const bar = choices.barWeight;
+      if (bar !== undefined && Number.isFinite(bar)) {
+        const barWeight = tidy(clamp(bar, LIMITS.weight.min, LIMITS.weight.max));
+        d.lifts = d.lifts.map((l) => ({ ...l, barWeight, weight: beginnerStart(l, unit, barWeight) }));
+      }
+      if (choices.weights) {
+        d.lifts = d.lifts.map((l) => {
+          const w = choices.weights?.[l.id];
+          if (w === undefined || !Number.isFinite(w)) return l;
+          return { ...l, weight: Math.max(l.barWeight, tidy(clamp(w, LIMITS.weight.min, LIMITS.weight.max))) };
+        });
+      }
+      if (choices.trainingDays) {
+        d.program.trainingDays = [...new Set(choices.trainingDays.filter((x) => isIndex(x, 7)))].sort((a, b) => a - b);
+      }
+      d.setupDone = true;
+    });
+  }
+
+  /** Opens setup again, for someone who hasn't trained yet. */
+  restartSetup(): void {
+    if (this.data.history.length > 0 || this.data.active) return;
+    this.mutate((d) => {
+      d.setupDone = false;
+    });
+  }
+
   // ---------------------------------------------------------------- workout flow
+
+  /** Moves the next workout to another day (today up to two weeks ahead); null goes back to the schedule. */
+  moveNextWorkout(date: number | null): void {
+    const today = startOfDay(new Date(this.now()));
+    if (date === null) {
+      this.mutate((d) => {
+        delete d.program.nextDate;
+      });
+      return;
+    }
+    const day = startOfDay(new Date(date));
+    const ahead = daysBetween(today, day);
+    if (!Number.isFinite(day.getTime()) || ahead < 0 || ahead > MOVE_DAYS_AHEAD) return;
+    this.mutate((d) => {
+      d.program.nextDate = day.getTime();
+    });
+  }
 
   setNextWorkout(index: number): void {
     if (!Number.isInteger(index) || index < 0 || index >= this.data.program.workouts.length) return;
@@ -284,8 +459,19 @@ export class Store {
       const lift = session.lifts[entry];
       if (!lift || set < 0 || set >= lift.sets.length) return;
       const previous = lift.sets[set] ?? null;
-      lift.sets[set] = reps === null ? null : clampInt(reps, 0, LIMITS.reps.max);
-      session.rest = restAfterSet(session, lift, previous, lift.sets[set] ?? null, d.settings, this.now());
+      lift.sets[set] = reps === null ? null : clampInt(reps, LIMITS.loggedReps.min, LIMITS.loggedReps.max);
+      if (reps !== null) session.lastSetAt = this.now();
+      const overrides = d.lifts.find((l) => l.id === lift.liftId);
+      session.rest = restAfterSet(session, lift, previous, lift.sets[set] ?? null, d.settings, this.now(), overrides);
+    });
+  }
+
+  /** Gives one set its own weight (e.g. a lighter back-off set); null puts it back at the work weight. */
+  setSetWeight(entry: number, set: number, weight: number | null): void {
+    this.mutateActive((session) => {
+      const lift = session.lifts[entry];
+      if (!lift) return;
+      setSetWeight(lift, set, weight === null ? null : tidy(clamp(weight, LIMITS.weight.min, LIMITS.weight.max)));
     });
   }
 
@@ -313,7 +499,11 @@ export class Store {
 
   extendRest(seconds = 30): void {
     this.mutateActive((session) => {
-      if (session.rest) session.rest.duration = Math.min(LIMITS.restSeconds.max, session.rest.duration + seconds);
+      const rest = session.rest;
+      if (!rest) return;
+      // Once the rest is over, +30 s means 30 s from now, not from when it ended.
+      const elapsed = Math.floor((this.now() - rest.startedAt) / 1000);
+      rest.duration = Math.min(LIMITS.restSeconds.max, Math.max(rest.duration, elapsed) + seconds);
     });
   }
 
@@ -338,8 +528,11 @@ export class Store {
     return this.data.active !== null && allSetsLogged(this.data.active);
   }
 
-  /** Ends the workout, applies progression, and shows the summary. */
-  finishWorkout(): void {
+  /**
+   * Ends the workout, applies progression, and shows the summary. `at` sets the finish time
+   * (default now); `quiet` skips the summary (used when a forgotten workout is ended for you).
+   */
+  finishWorkout({ at, quiet = false }: { at?: number; quiet?: boolean } = {}): void {
     const active = this.data.active;
     if (!active) return;
     let finished: Session | null = null;
@@ -348,19 +541,39 @@ export class Store {
       if (!session) return;
       const { lifts, outcomes } = applySession(d.lifts, session, d.settings.plates);
       d.lifts = lifts;
-      session.finishedAt = this.now();
+      session.finishedAt = at ?? this.now();
       session.rest = null;
       session.outcome = outcomes;
       d.history.push(session);
       const index = d.program.workouts.findIndex((w) => w.id === session.workoutId);
       if (index >= 0) d.program.nextIndex = (index + 1) % d.program.workouts.length;
+      // A moved workout has now happened; the next one goes back to the training days.
+      delete d.program.nextDate;
       d.active = null;
       finished = session;
     });
-    this.summary = finished;
-    this.workoutOpen = true;
+    this.summary = quiet ? null : finished;
+    this.workoutOpen = !quiet;
     this.emit();
     void this.flush();
+  }
+
+  /**
+   * A workout left open for hours (started 3+ hours ago, nothing logged for 3 hours) is
+   * finished as of its last set, or discarded when nothing was logged, with a notice.
+   */
+  endForgottenWorkout(): void {
+    const active = this.data.active;
+    if (!active) return;
+    const action = forgottenWorkout(active, this.now());
+    if (!action) return;
+    if (action.action === 'discard') {
+      this.discardWorkout();
+      this.showNotice('info', NOTICES.forgottenDiscarded(active.workoutName));
+    } else {
+      this.finishWorkout({ at: action.at, quiet: true });
+      this.showNotice('info', NOTICES.forgottenFinished(active.workoutName, action.at));
+    }
   }
 
   discardWorkout(): void {
@@ -368,6 +581,82 @@ export class Store {
       d.active = null;
     });
     this.closeWorkout();
+  }
+
+  // ---------------------------------------------------------------- changing today's exercises
+
+  /** The program workout the open workout came from. */
+  get activeTemplate(): WorkoutTemplate | undefined {
+    const id = this.data.active?.workoutId;
+    return id ? this.data.program.workouts.find((w) => w.id === id) : undefined;
+  }
+
+  /** Skips an exercise for today (no progression, its weight stays), or undoes that. Logged sets are kept. */
+  skipLift(entry: number, skipped = true): void {
+    this.mutateActive((session) => {
+      const lift = session.lifts[entry];
+      if (!lift) return;
+      if (skipped) lift.skipped = true;
+      else delete lift.skipped;
+      if (allSetsLogged(session)) session.rest = null;
+    });
+  }
+
+  /**
+   * Swaps today's exercise at `entry` for `lift` (new, or one already saved). With scope
+   * 'program', the program's workout swaps it too, so future workouts use it.
+   */
+  replaceLift(entry: number, lift: Lift, scope: ChangeScope = 'today'): void {
+    const session = this.data.active;
+    const old = session?.lifts[entry];
+    if (!session || !old || old.liftId === lift.id) return;
+    if (session.lifts.some((e, i) => i !== entry && e.liftId === lift.id)) return;
+    if (!this.canSaveLift(lift)) return;
+    this.mutateActive((s, d) => {
+      const saved = saveLift(d, lift);
+      s.lifts[entry] = newEntry(saved, newId());
+      if (scope !== 'program') return;
+      const template = d.program.workouts.find((w) => w.id === s.workoutId);
+      if (!template) return;
+      template.liftIds = template.liftIds.includes(saved.id)
+        ? template.liftIds.filter((id) => id !== old.liftId)
+        : template.liftIds.map((id) => (id === old.liftId ? saved.id : id));
+    });
+  }
+
+  /** True when another exercise can be added to the open workout. */
+  get canAddToWorkout(): boolean {
+    return (this.data.active?.lifts.length ?? LIMITS.liftsPerWorkout) < LIMITS.liftsPerWorkout;
+  }
+
+  /** Adds an exercise to the end of today's workout, and with scope 'program' to the program's workout too. */
+  addLiftToWorkout(lift: Lift, scope: ChangeScope = 'today'): void {
+    const session = this.data.active;
+    if (!session || !this.canAddToWorkout || session.lifts.some((e) => e.liftId === lift.id)) return;
+    if (!this.canSaveLift(lift)) return;
+    this.mutateActive((s, d) => {
+      const saved = saveLift(d, lift);
+      s.lifts.push(newEntry(saved, newId()));
+      if (scope !== 'program') return;
+      const template = d.program.workouts.find((w) => w.id === s.workoutId);
+      if (template && !template.liftIds.includes(saved.id) && template.liftIds.length < LIMITS.liftsPerWorkout) {
+        template.liftIds.push(saved.id);
+      }
+    });
+  }
+
+  /** Room for `lift`: it's already saved, or there's space for one more exercise. */
+  private canSaveLift(lift: Lift): boolean {
+    return this.data.lifts.some((l) => l.id === lift.id) || this.data.lifts.length < LIMITS.lifts;
+  }
+
+  /** Gives every exercise the same rest times as `liftId` (its own, or the defaults when it has none). */
+  applyRestToAllLifts(liftId: string): void {
+    const source = this.lift(liftId);
+    if (!source) return;
+    this.mutate((d) => {
+      for (const l of d.lifts) setRestOverrides(l, source);
+    });
   }
 
   // ---------------------------------------------------------------- history
@@ -529,6 +818,7 @@ export class Store {
       s.restSuccess = rest(s.restSuccess);
       s.restFail = rest(s.restFail);
       s.restWarmup = rest(s.restWarmup);
+      s.restReminder = clampInt(s.restReminder, LIMITS.restReminder.min, LIMITS.restReminder.max);
       s.plates = [...new Set(s.plates.map(tidy))]
         .filter((p) => p >= LIMITS.plate.min && p <= LIMITS.plate.max)
         .sort((a, b) => b - a)
@@ -550,8 +840,15 @@ export class Store {
     const loadable = (w: number) => roundNearest(conv(w), step);
     const same = (x: number, y: number) => Math.abs(x - y) < 0.01;
     const oldWeights = new Map(this.data.lifts.map((l) => [l.id, l.weight]));
+    // Switching straight back restores what was there (135 lb → 60 kg → 135 lb, not 130) for lifts not changed since.
+    const undo = this.lastUnitSwitch?.to === from ? this.lastUnitSwitch : null;
+    const sameLoad = (x: LiftLoad, y: LiftLoad) =>
+      same(x.weight, y.weight) && same(x.barWeight, y.barWeight) && same(x.increment, y.increment);
+    const before = this.data;
     this.mutate((d) => {
       d.lifts = d.lifts.map((l) => {
+        const back = undo?.lifts.get(l.id);
+        if (back && sameLoad(l, back.after)) return { ...l, ...back.before };
         const barWeight = same(l.barWeight, a.defaultBar) ? b.defaultBar : loadable(l.barWeight);
         const increment = same(l.increment, a.smallIncrement)
           ? b.smallIncrement
@@ -563,18 +860,41 @@ export class Store {
         return { ...l, barWeight, increment, weight: l.weight > 0 ? Math.max(barWeight, loadable(l.weight)) : 0 };
       });
       for (const s of d.history) {
-        for (const e of s.lifts) e.weight = precise(conv(e.weight));
+        for (const e of s.lifts) {
+          e.weight = precise(conv(e.weight));
+          if (e.setWeights) e.setWeights = e.setWeights.map((w) => (w === null ? null : precise(conv(w))));
+        }
         s.outcome = s.outcome?.map((o) => ({ ...o, outcome: convertOutcome(o.outcome, conv, step) })) ?? null;
       }
       // Today's weights follow the program's, unless they were changed for this workout.
       for (const e of d.active?.lifts ?? []) {
         const lift = d.lifts.find((l) => l.id === e.liftId);
         e.weight = lift && same(e.weight, oldWeights.get(e.liftId) ?? Number.NaN) ? lift.weight : loadable(e.weight);
+        if (e.setWeights) {
+          const setWeights = normalizeSetWeights({
+            ...e,
+            setWeights: e.setWeights.map((w) => (w === null ? null : loadable(w))),
+          });
+          if (setWeights) e.setWeights = setWeights;
+          else delete e.setWeights;
+        }
       }
       for (const bw of d.bodyWeights) bw.weight = clamp(precise(conv(bw.weight)), LIMITS.bodyWeight.min, LIMITS.bodyWeight.max);
-      d.settings.plates = [...b.defaultPlates];
+      const platesBack = undo && undo.plates.after.join() === d.settings.plates.join() ? undo.plates.before : null;
+      d.settings.plates = [...(platesBack ?? b.defaultPlates)];
       d.settings.unit = to;
     });
+    const load = ({ weight, barWeight, increment }: Lift): LiftLoad => ({ weight, barWeight, increment });
+    this.lastUnitSwitch = {
+      to,
+      lifts: new Map(
+        before.lifts.flatMap((l) => {
+          const now = this.lift(l.id);
+          return now ? [[l.id, { before: load(l), after: load(now) }] as const] : [];
+        }),
+      ),
+      plates: { before: [...before.settings.plates], after: [...this.data.settings.plates] },
+    };
   }
 
   markExported(): void {
@@ -585,7 +905,8 @@ export class Store {
 
   // ---------------------------------------------------------------- backups and restore
 
-  listBackups(): Promise<BackupInfo[]> {
+  async listBackups(): Promise<BackupInfo[]> {
+    await this.backingUp;
     return this.repository.listBackups();
   }
 
@@ -602,9 +923,11 @@ export class Store {
     try {
       await this.persist();
     } catch (err) {
+      // Save the previous data again, so a copy that did get the restored data isn't loaded next time.
       this.data = previous;
-      this.dirty = false;
+      this.dirty = true;
       this.emit();
+      this.scheduleSave();
       throw err;
     }
   }
@@ -615,6 +938,24 @@ export class Store {
     await this.restore(data);
     return true;
   }
+}
+
+/** Copies `from`'s rest overrides onto `to` (clamped), removing any that `from` doesn't have. */
+function setRestOverrides(to: Lift, from: Pick<Lift, 'restSuccess' | 'restFail'>): void {
+  for (const key of ['restSuccess', 'restFail'] as const) {
+    const v = from[key];
+    if (v === undefined || !Number.isFinite(v)) delete to[key];
+    else to[key] = clampInt(v, LIMITS.restSeconds.min, LIMITS.restSeconds.max);
+  }
+}
+
+/** The saved copy of `lift`, adding it to the exercise list when it's new. */
+function saveLift(d: AppData, lift: Lift): Lift {
+  const existing = d.lifts.find((l) => l.id === lift.id);
+  if (existing) return existing;
+  const copy = structuredClone(lift);
+  d.lifts.push(copy);
+  return copy;
 }
 
 function isIndex(i: number, length: number): boolean {

@@ -66,3 +66,56 @@ export function rangeStart(range: Range, now: number): number {
 
 /** Every chart opens on the same range. */
 export const DEFAULT_RANGE: Range = '6M';
+
+// ---------------------------------------------------------------- month calendar
+
+interface WeekInfo {
+  /** 1 = Monday … 7 = Sunday. */
+  firstDay?: number;
+}
+
+/**
+ * The first day of the week for a locale (0 = Sunday … 6 = Saturday), from Intl.Locale week
+ * info where the browser has it, otherwise Monday.
+ */
+export function firstDayOfWeek(locale?: string): number {
+  try {
+    const loc = new Intl.Locale(locale ?? navigatorLocale()) as Intl.Locale & {
+      getWeekInfo?: () => WeekInfo;
+      weekInfo?: WeekInfo;
+    };
+    const first = loc.getWeekInfo?.().firstDay ?? loc.weekInfo?.firstDay;
+    if (typeof first === 'number' && first >= 1 && first <= 7) return first % 7;
+  } catch {
+    // An unknown locale tag: use the fallback.
+  }
+  return 1;
+}
+
+function navigatorLocale(): string {
+  return (typeof navigator !== 'undefined' && navigator.language) || Intl.DateTimeFormat().resolvedOptions().locale;
+}
+
+/** Midnight on the 1st of the month `offset` months from `date`'s month. */
+export function addMonths(date: Date, offset: number): Date {
+  return new Date(date.getFullYear(), date.getMonth() + offset, 1);
+}
+
+/**
+ * The weeks of a month for a calendar grid: rows of 7 days starting on `weekStart`
+ * (0 = Sunday), with null for the blank cells before the 1st and after the last day.
+ */
+export function monthWeeks(year: number, month: number, weekStart: number): (Date | null)[][] {
+  const first = new Date(year, month, 1);
+  const days = new Date(year, month + 1, 0).getDate();
+  const lead = (first.getDay() - weekStart + 7) % 7;
+  const cells: (Date | null)[] = Array.from({ length: lead }, () => null);
+  for (let d = 1; d <= days; d++) cells.push(new Date(year, month, d));
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: (Date | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+/** Weekday numbers (0 = Sunday) in calendar column order, starting on `weekStart`. */
+export const weekdayOrder = (weekStart: number): number[] => Array.from({ length: 7 }, (_, i) => (weekStart + i) % 7);

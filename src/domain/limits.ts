@@ -10,6 +10,10 @@ export const LIMITS = {
   cues: 20,
   sets: { min: 1, max: 10 },
   reps: { min: 1, max: 20 },
+  /** Reps logged for one set (can exceed the target). */
+  loggedReps: { min: 0, max: 100 },
+  /** How many reps over the target the reps picker offers. */
+  extraReps: 5,
   incrementEvery: { min: 1, max: 10 },
   deloadAfter: { min: 0, max: 10 },
   deloadPercent: { min: 5, max: 50 },
@@ -19,6 +23,8 @@ export const LIMITS = {
   plate: { min: 0.1, max: 100 },
   plateSizes: 20,
   restSeconds: { min: 0, max: 3600 },
+  /** How early the "get ready" beep can play, in seconds (0 = off). */
+  restReminder: { min: 0, max: 600 },
   workouts: 26,
   liftsPerWorkout: 20,
   lifts: 200,

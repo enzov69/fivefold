@@ -4,12 +4,15 @@ import type { Upcoming } from '../../../domain/schedule';
 import { estimatedMinutes } from '../../../domain/stats';
 import type { Lift, Session } from '../../../domain/types';
 import { isSameDay } from '../../../lib/dates';
-import { clockTime, formatWeight, longDay } from '../../../lib/format';
+import { clockTime, longDay } from '../../../lib/format';
+import { clean } from '../../../lib/numbers';
 import type { BreakInfo } from '../../../state/store';
 import { Stepper } from '../../components/controls';
 import { Icon } from '../../components/Icon';
+import { Load } from '../../components/Load';
 import { BannerButton, Card, Footnote, PageTitle, SectionTitle } from '../../components/layout';
 import { type Direction, direction, TrendIcon } from '../../components/Trend';
+import { AdjustWeightsSheet, MoveDaySheet } from './PlanSheets';
 
 const UPCOMING_COUNT = 4;
 
@@ -27,12 +30,6 @@ export function TodayScreen() {
 
       {info && <WelcomeBack info={info} />}
 
-      {store.needsExportReminder && !data.active && (
-        <BannerButton tone="warn" onClick={() => nav.goTo('settings')}>
-          <strong>Back up your log.</strong> It's been a while since your last export. Save a copy to Files in Settings.
-        </BannerButton>
-      )}
-
       {data.active ? (
         <ActiveCard session={data.active} />
       ) : next ? (
@@ -43,10 +40,24 @@ export function TodayScreen() {
         </Card>
       )}
 
+      {/* One notice at most above the workout; the backup reminder waits below it. */}
+      {store.needsExportReminder && !data.active && (
+        <BannerButton tone="warn" onClick={() => nav.goTo('settings')}>
+          <strong>Back up your log.</strong> It's been a while since your last export. Save a copy to Files in Settings.
+        </BannerButton>
+      )}
+
       {data.history.length === 0 && !data.active && (
         <Footnote>
-          Your first workouts start light on purpose so you can practise form while the bar gets a little heavier every session.
-          If you've lifted before, set your own starting weights in the{' '}
+          {/* After setup the weights are already chosen; before it (older installs), explain why they're light. */}
+          {data.setupDone
+            ? 'Starting weights not quite right? '
+            : 'Your first workouts start light on purpose so you can practise form while the bar gets a little heavier every session. Lifted before? '}
+          Fivefold can{' '}
+          <button type="button" class="inline-link" onClick={() => store.restartSetup()}>
+            work out your start
+          </button>{' '}
+          from a recent set, or set weights yourself in the{' '}
           <button type="button" class="inline-link" onClick={() => nav.goTo('program')}>
             Program
           </button>{' '}
@@ -72,9 +83,7 @@ function LiftLine({ lift, trend }: { lift: Lift; trend: Direction }) {
     <div class="lift-line">
       <span class="name">{lift.name}</span>
       <TrendIcon direction={trend} />
-      <span class="num">
-        {lift.sets}×{lift.reps}&nbsp; {lift.weight > 0 ? formatWeight(lift.weight, store.unit) : 'Bodyweight'}
-      </span>
+      <Load sets={lift.sets} reps={lift.reps} weight={lift.weight} unit={store.unit} />
     </div>
   );
 }
@@ -83,7 +92,9 @@ function NextCard({ next }: { next: Upcoming }) {
   const store = useStore();
   const { settings, program } = store.data;
   const [picking, setPicking] = useState(false);
+  const [sheet, setSheet] = useState<'weights' | 'day' | null>(null);
   const now = store.now();
+  const moved = program.nextDate !== undefined && next.date !== null && next.date.getTime() === program.nextDate;
   const totalSets = next.lifts.reduce((a, l) => a + l.sets, 0);
   const minutes = estimatedMinutes(totalSets, settings.restSuccess, settings.warmupsEnabled);
   const isToday = !next.date || isSameDay(next.date, new Date(now));
@@ -94,7 +105,12 @@ function NextCard({ next }: { next: Upcoming }) {
       <div class="card-head">
         <div class="grow">
           <h2 class="card-title">Next workout</h2>
-          {next.date && <span class="muted small">{longDay(next.date)}</span>}
+          {next.date && (
+            <span class="muted small">
+              {longDay(next.date)}
+              {moved && <span class="moved-tag"> · moved</span>}
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -131,9 +147,21 @@ function NextCard({ next }: { next: Upcoming }) {
       <p class="estimate">
         <Icon name="clock" size={15} /> About {minutes} min{isToday ? ` · done around ${clockTime(now + minutes * 60_000)}` : ''}
       </p>
+      {next.lifts.length > 0 && (
+        <div class="plan-actions">
+          <button type="button" class="plan-action" onClick={() => setSheet('weights')}>
+            <Icon name="program" size={17} /> Adjust weights
+          </button>
+          <button type="button" class="plan-action" onClick={() => setSheet('day')}>
+            <Icon name="calendar" size={17} /> Reschedule
+          </button>
+        </div>
+      )}
       <button type="button" class="btn primary block" disabled={next.lifts.length === 0} onClick={() => store.startWorkout()}>
         Start workout {next.workout.name}
       </button>
+      {sheet === 'weights' && <AdjustWeightsSheet lifts={next.lifts} onClose={() => setSheet(null)} />}
+      {sheet === 'day' && <MoveDaySheet current={next.date} onClose={() => setSheet(null)} />}
     </Card>
   );
 }
@@ -151,9 +179,7 @@ function ActiveCard({ session }: { session: Session }) {
       {session.lifts.map((l) => (
         <div key={l.id} class="lift-line">
           <span class="name">{l.name}</span>
-          <span class="num muted">
-            {l.sets.length}×{l.targetReps} {l.weight > 0 ? formatWeight(l.weight, store.unit) : 'Bodyweight'}
-          </span>
+          <Load sets={l.sets.length} reps={l.targetReps} weight={l.weight} unit={store.unit} />
         </div>
       ))}
       <button type="button" class="btn primary block spaced-top" onClick={() => store.startWorkout()}>
@@ -183,6 +209,7 @@ function WelcomeBack({ info }: { info: BreakInfo }) {
   const store = useStore();
   const [percent, setPercent] = useState(info.percent);
   const weeks = Math.floor(info.daysOff / 7);
+  const preview = store.previewBreakDeload(percent);
   return (
     <Card>
       <h2 class="card-title">Welcome back</h2>
@@ -196,6 +223,23 @@ function WelcomeBack({ info }: { info: BreakInfo }) {
         </span>
         <Stepper label="deload percent" value={percent} onChange={setPercent} min={5} max={50} step={5} />
       </div>
+      <ul class="break-preview" aria-label="New weights">
+        {preview.map((p) => (
+          <li key={p.liftId}>
+            <span class="grow">{p.name}</span>
+            {p.to < p.from ? (
+              <span class="break-change">
+                <s class="muted">{clean(p.from)}</s> <span aria-hidden="true">→</span>
+                <span class="sr-only"> to </span> <strong>{clean(p.to)}</strong> {store.unit}
+              </span>
+            ) : (
+              <span class="muted">
+                {clean(p.from)} {store.unit} <span class="small">(no change)</span>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
       <div class="card-actions">
         <button type="button" class="btn text muted" onClick={() => store.dismissBreakPrompt()}>
           Not now

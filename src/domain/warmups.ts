@@ -38,7 +38,7 @@ export function warmupSets(
       start = loadableAtOrBelow(Math.max(bar, u.floorStart), bar, available);
       break;
   }
-  if (workWeight - start < u.minimumJump - EPSILON) return [];
+  if (workWeight - start <= u.minimumJump + EPSILON) return [];
 
   const step = Math.max(loadingStep(available), u.minimumJump);
   const gap = workWeight - start;

@@ -21,6 +21,15 @@ describe('applyResult', () => {
     expect(lift.weight).toBe(62.5);
   });
 
+  it('rounds an increase up to what your plates can load', () => {
+    const noSmallPlates = [20, 10, 5, 2.5];
+    const { lift, outcome } = applyResult(anEntry(FULL), aLift(), noSmallPlates);
+    expect(outcome).toEqual({ kind: 'increased', from: 60, to: 65 });
+    expect(lift.weight).toBe(65);
+    const deadlift = applyResult(anEntry([5], { weight: 100 }), aLift({ weight: 100, increment: 5, sets: 1 }), noSmallPlates);
+    expect(deadlift.lift.weight).toBe(105);
+  });
+
   it('repeats the weight after a miss and counts the streak', () => {
     const { lift, outcome } = applyResult(anEntry(MISS), aLift(), KG_PLATES);
     expect(outcome).toEqual({ kind: 'missed', weight: 60, streak: 1, limit: 3 });
@@ -58,6 +67,16 @@ describe('applyResult', () => {
     const r = applyResult(anEntry([1, 0, 0, 0, 0], { weight: 20 }), lift, KG_PLATES);
     expect(r.lift.weight).toBe(20);
     expect(r.outcome.kind).toBe('missed');
+  });
+
+  it('stops counting misses at the limit when it is already at the bar', () => {
+    let lift = aLift({ weight: 20 });
+    for (let i = 0; i < 5; i++) {
+      const r = applyResult(anEntry(MISS, { weight: 20 }), lift, KG_PLATES);
+      lift = r.lift;
+      expect(r.outcome).toMatchObject({ kind: 'missed', weight: 20, streak: Math.min(i + 1, 3), limit: 3 });
+    }
+    expect(lift.failStreak).toBe(3);
   });
 
   it('floors a pound deload at the 45 lb bar', () => {
@@ -109,9 +128,9 @@ describe('reducedWeight', () => {
 });
 
 describe('breaks', () => {
-  it('suggests deloads by time off, at the 2, 4 and 8 week boundaries', () => {
-    const days = [0, 13, 14, 27, 28, 55, 56, 400];
-    expect(days.map(breakDeloadPercent)).toEqual([0, 0, 10, 10, 20, 20, 30, 30]);
+  it('suggests deloads by time off, at the 1, 2, 4 and 8 week boundaries', () => {
+    const days = [0, 6, 7, 13, 14, 27, 28, 55, 56, 400];
+    expect(days.map(breakDeloadPercent)).toEqual([0, 0, 5, 5, 10, 10, 20, 20, 30, 30]);
   });
   it('lowers weight and resets streaks', () => {
     const lift = afterBreak(aLift({ weight: 100, failStreak: 2, successStreak: 1 }), 10, KG_PLATES);

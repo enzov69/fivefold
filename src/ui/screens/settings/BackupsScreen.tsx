@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useStore } from '../../../app/context';
+import { openWorkoutWarning } from '../../../content/restore';
 import type { BackupInfo } from '../../../data/repository';
 import { MAX_DAILY_BACKUPS } from '../../../data/repository';
 import { mediumDateTime, plural } from '../../../lib/format';
@@ -21,7 +22,7 @@ export function BackupsScreen() {
   const restore = async (b: BackupInfo) => {
     const ok = await dialog.confirm({
       title: 'Restore this backup?',
-      message: `From ${mediumDateTime(b.savedAt)} with ${plural(b.workouts, 'workout')}. Your current data is saved as another backup first.`,
+      message: `From ${mediumDateTime(b.savedAt)} with ${plural(b.workouts, 'workout')}. Your current data is saved as another backup first.${openWorkoutWarning(store.data.active)}`,
       confirm: 'Restore',
       destructive: true,
     });

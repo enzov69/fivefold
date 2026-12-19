@@ -6,9 +6,9 @@
 import type { WarmupStyle } from '../domain/types';
 
 export const WARMUP_LABELS: Readonly<Record<WarmupStyle, string>> = {
-  emptyBar: 'Start with the empty bar',
-  fromFloor: 'Start at floor height',
-  none: 'No warmup',
+  emptyBar: 'Empty bar first',
+  fromFloor: 'Floor height first',
+  none: 'None',
 };
 
 export const CUES: Readonly<Record<string, readonly string[]>> = {

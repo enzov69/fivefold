@@ -56,6 +56,7 @@ function defaultSettings(unit: WeightUnit): Settings {
     restSuccess: 180,
     restFail: 300,
     restWarmup: 90,
+    restReminder: 60,
     warmupsEnabled: true,
     keepScreenOn: true,
     sounds: true,
